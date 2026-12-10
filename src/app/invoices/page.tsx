@@ -14,6 +14,9 @@ import {
   Clock,
   FileText,
   Plus,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
 } from "lucide-react";
 import Link from "next/link";
 import { AppShell } from "@/components/layout/AppShell";
@@ -115,6 +118,8 @@ export default function InvoicesPage() {
   const [rectyp, setRectyp] = useState("all");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  const [sortBy, setSortBy] = useState<"docdat" | "docnum">("docdat");
+  const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
   const [popupDocnum, setPopupDocnum] = useState<string | null>(null);
@@ -142,6 +147,8 @@ export default function InvoicesPage() {
       const params = new URLSearchParams({
         search,
         rectyp,
+        sortBy,
+        sortOrder,
         page: String(page),
         limit: String(limit),
       });
@@ -154,7 +161,17 @@ export default function InvoicesPage() {
     } finally {
       setLoading(false);
     }
-  }, [search, rectyp, dateFrom, dateTo, page, limit]);
+  }, [search, rectyp, dateFrom, dateTo, sortBy, sortOrder, page, limit]);
+
+  const handleSort = (col: "docdat" | "docnum") => {
+    if (sortBy === col) {
+      setSortOrder((prev) => (prev === "asc" ? "desc" : "asc"));
+    } else {
+      setSortBy(col);
+      setSortOrder("desc");
+    }
+    setPage(1);
+  };
 
   useEffect(() => {
     const t = setTimeout(fetchData, 300);
@@ -306,8 +323,44 @@ export default function InvoicesPage() {
             <table className="w-full text-xs">
               <thead>
                 <tr className="bg-slate-50/80 border-b border-slate-200/80 text-slate-600 font-bold uppercase tracking-wider text-left">
-                  <th className="py-3.5 px-4 w-32">เลขที่เอกสาร</th>
-                  <th className="py-3.5 px-4 w-28">วันที่</th>
+                  <th className="py-3.5 px-4 w-36">
+                    <button
+                      type="button"
+                      onClick={() => handleSort("docnum")}
+                      className="inline-flex items-center gap-1.5 hover:text-slate-900 transition cursor-pointer select-none"
+                      title="เรียงตามเลขที่เอกสาร"
+                    >
+                      <span>เลขที่เอกสาร</span>
+                      {sortBy === "docnum" ? (
+                        sortOrder === "asc" ? (
+                          <ArrowUp size={13} className="text-blue-600" />
+                        ) : (
+                          <ArrowDown size={13} className="text-blue-600" />
+                        )
+                      ) : (
+                        <ArrowUpDown size={13} className="text-slate-400" />
+                      )}
+                    </button>
+                  </th>
+                  <th className="py-3.5 px-4 w-28">
+                    <button
+                      type="button"
+                      onClick={() => handleSort("docdat")}
+                      className="inline-flex items-center gap-1.5 hover:text-slate-900 transition cursor-pointer select-none"
+                      title="เรียงตามวันที่เอกสาร"
+                    >
+                      <span>วันที่</span>
+                      {sortBy === "docdat" ? (
+                        sortOrder === "asc" ? (
+                          <ArrowUp size={13} className="text-blue-600" />
+                        ) : (
+                          <ArrowDown size={13} className="text-blue-600" />
+                        )
+                      ) : (
+                        <ArrowUpDown size={13} className="text-slate-400" />
+                      )}
+                    </button>
+                  </th>
                   <th className="py-3.5 px-4 w-24">ประเภท</th>
                   <th className="py-3.5 px-4">ลูกค้า</th>
                   <th className="py-3.5 px-4 text-right w-28">ยอดรวม</th>
