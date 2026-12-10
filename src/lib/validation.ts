@@ -162,6 +162,7 @@ export interface ValidatedInvoicePayload {
   advnum?: string;
   advamt?: number;
   paytrm?: number;
+  paymentMethod?: "cash" | "cheque";
   items: Array<Record<string, unknown>>;
 }
 
@@ -330,6 +331,15 @@ export function validateInvoicePayload(
     return itemsResult;
   }
 
+  let paymentMethod: "cash" | "cheque" | undefined;
+  if (record.paymentMethod !== undefined && record.paymentMethod !== null && record.paymentMethod !== "") {
+    const rawPm = String(record.paymentMethod).trim().toLowerCase();
+    if (rawPm !== "cash" && rawPm !== "cheque") {
+      return { ok: false, error: "paymentMethod must be 'cash' or 'cheque'." };
+    }
+    paymentMethod = rawPm;
+  }
+
   return {
     ok: true,
     data: {
@@ -342,6 +352,7 @@ export function validateInvoicePayload(
       advnum,
       advamt,
       paytrm,
+      paymentMethod,
       items: itemsResult.items,
     },
   };

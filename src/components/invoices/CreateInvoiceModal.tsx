@@ -37,6 +37,7 @@ export interface InvoiceFormInitialData {
   advnum?: string;
   advamt?: number;
   paytrm?: number;
+  paymentMethod?: "cash" | "cheque";
   items: InvoiceLineItem[];
 }
 
@@ -65,6 +66,7 @@ export function CreateInvoiceModal({ onClose, onCreated, initialData }: CreateIn
   const [prodOptions, setProdOptions] = useState<ProductOption[]>([]);
 
   const [rectyp, setRectyp] = useState<"0" | "1" | "3">(initialData?.rectyp || "3");
+  const [paymentMethod, setPaymentMethod] = useState<"cash" | "cheque">(initialData?.paymentMethod || "cash");
   const [docdat, setDocdat] = useState(
     () => initialData?.docdat || new Date().toISOString().slice(0, 10)
   );
@@ -195,6 +197,7 @@ export function CreateInvoiceModal({ onClose, onCreated, initialData }: CreateIn
       if (advnum.trim()) payload.advnum = advnum.trim();
       if (advamt.trim() && parsedAdvamt > 0) payload.advamt = parsedAdvamt;
       if (rectyp === "3" && paytrm.trim()) payload.paytrm = Math.max(0, Number(paytrm) || 0);
+      if (rectyp === "0" || rectyp === "1") payload.paymentMethod = paymentMethod;
 
       const res = await fetch(url, {
         method: isEdit ? "PATCH" : "POST",
@@ -298,6 +301,41 @@ export function CreateInvoiceModal({ onClose, onCreated, initialData }: CreateIn
               </select>
             </div>
           </div>
+
+          {/* Payment Method for Cash Sale / Deposit */}
+          {(rectyp === "1" || rectyp === "0") && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  ชำระเงินโดย (Default: เงินสด)
+                </label>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPaymentMethod("cash")}
+                    className={`flex-1 py-2 px-3 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                      paymentMethod === "cash"
+                        ? "bg-blue-50 border-blue-500 text-blue-700"
+                        : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100"
+                    }`}
+                  >
+                    เงินสด
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPaymentMethod("cheque")}
+                    className={`flex-1 py-2 px-3 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                      paymentMethod === "cheque"
+                        ? "bg-blue-50 border-blue-500 text-blue-700"
+                        : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100"
+                    }`}
+                  >
+                    เช็ค
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Customer */}
           <div className="space-y-1.5 relative">
