@@ -1,10 +1,14 @@
 import { readAll, cleanStr, cleanNum, cleanDate } from "@/lib/dbf/reader";
+import { requireAuth } from "@/lib/auth-guard";
 import { NextResponse } from "next/server";
 
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ bilnum: string }> }
 ) {
+  const authResult = await requireAuth();
+  if (!authResult.authorized) return authResult.response;
+
   try {
     const { bilnum } = await params;
     const bilNum = decodeURIComponent(bilnum).trim();

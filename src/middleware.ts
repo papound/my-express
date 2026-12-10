@@ -4,11 +4,19 @@ import type { NextRequest } from "next/server";
 
 export default auth((req: NextRequest & { auth: unknown }) => {
   const isLoggedIn = !!req.auth;
-  const isLoginPage = req.nextUrl.pathname.startsWith("/login");
-  const isApiAuth = req.nextUrl.pathname.startsWith("/api/auth");
-  const isLogo = req.nextUrl.pathname.startsWith("/api/logo");
+  const { pathname } = req.nextUrl;
+  const isLoginPage = pathname.startsWith("/login");
+  const isApiAuth = pathname.startsWith("/api/auth");
+  const isPublicLogo =
+    pathname === "/api/logo" || pathname === "/api/logo/watermark";
+  const isApiRoute = pathname.startsWith("/api/");
 
-  if (isApiAuth || isLogo) return NextResponse.next();
+  if (isApiAuth || isPublicLogo) return NextResponse.next();
+
+  if (!isLoggedIn && isApiRoute) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   if (!isLoggedIn && !isLoginPage) {
     return NextResponse.redirect(new URL("/login", req.url));
   }

@@ -8,12 +8,16 @@ import {
   generateCashSaleHtml,
   generateReceiptHtml,
 } from "@/lib/pdf/templates";
+import { requireAuth } from "@/lib/auth-guard";
 import { NextResponse } from "next/server";
 
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ docnum: string }> }
 ) {
+  const authResult = await requireAuth();
+  if (!authResult.authorized) return authResult.response;
+
   try {
     const { docnum } = await params;
     const docNum = decodeURIComponent(docnum).trim();

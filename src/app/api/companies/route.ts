@@ -1,3 +1,4 @@
+import { requireAuth } from "@/lib/auth-guard";
 import { NextResponse } from "next/server";
 import {
   COMPANY_COOKIE_NAME,
@@ -11,6 +12,9 @@ import {
 } from "@/lib/dbf/company-context";
 
 export async function GET() {
+  const authResult = await requireAuth();
+  if (!authResult.authorized) return authResult.response;
+
   try {
     const activeMode = await getDataMode();
     const snapshot = getSnapshotStatus();
@@ -50,6 +54,9 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const authResult = await requireAuth();
+  if (!authResult.authorized) return authResult.response;
+
   try {
     const body = await request.json();
     const requestedMode =

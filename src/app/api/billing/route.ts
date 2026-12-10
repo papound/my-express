@@ -6,9 +6,13 @@ import {
   cleanSearchQuery,
   matchSearch,
 } from "@/lib/dbf/reader";
+import { requireAuth } from "@/lib/auth-guard";
 import { NextResponse } from "next/server";
 
 export async function GET(request: Request) {
+  const authResult = await requireAuth();
+  if (!authResult.authorized) return authResult.response;
+
   try {
     const { searchParams } = new URL(request.url);
     const search = cleanSearchQuery(searchParams.get("search"));

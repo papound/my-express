@@ -1,11 +1,16 @@
 import { readAll, cleanStr, cleanNum, cleanDate } from "@/lib/dbf/reader";
 import { triggerExpressQuotationWrite } from "@/lib/jenkins/express-write";
+import { requireAuth, requireWriteAuth } from "@/lib/auth-guard";
+import { validateQuotationPayload } from "@/lib/validation";
 import { NextResponse } from "next/server";
 
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ sonum: string }> }
 ) {
+  const authResult = await requireAuth();
+  if (!authResult.authorized) return authResult.response;
+
   try {
     const { sonum } = await params;
     const soNum = decodeURIComponent(sonum).trim();
@@ -141,9 +146,19 @@ export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ sonum: string }> }
 ) {
+  const authResult = await requireWriteAuth();
+  if (!authResult.authorized) return authResult.response;
+
   try {
     const { sonum } = await params;
     const soNum = decodeURIComponent(sonum).trim();
+    if (!soNum || soNum.length > 30) {
+      return NextResponse.json(
+        { ok: false, error: "Invalid sonum." },
+        { status: 400 }
+      );
+    }
+
     const body = await request.json();
     const action = body?.action === "cancel" ? "cancel" : "update";
 
@@ -155,11 +170,10 @@ export async function PATCH(
       return NextResponse.json(res.data, { status: res.status });
     }
 
-    const cuscod = typeof body?.cuscod === "string" ? body.cuscod.trim() : "";
-    const items = Array.isArray(body?.items) ? body.items : [];
-    if (!cuscod || items.length === 0) {
+    const validation = validateQuotationPayload(body);
+    if (!validation.ok) {
       return NextResponse.json(
-        { ok: false, error: "cuscod and at least 1 item are required." },
+        { ok: false, error: validation.error },
         { status: 400 }
       );
     }
@@ -167,11 +181,7 @@ export async function PATCH(
     const res = await triggerExpressQuotationWrite({
       action: "update",
       sonum: soNum,
-      cuscod,
-      sodat: typeof body?.sodat === "string" ? body.sodat : undefined,
-      youref: typeof body?.youref === "string" ? body.youref : "",
-      flgvat: typeof body?.flgvat === "string" ? body.flgvat : "2",
-      items,
+      ...validation.data,
     });
     return NextResponse.json(res.data, { status: res.status });
   } catch (err) {
@@ -186,9 +196,18 @@ export async function DELETE(
   _request: Request,
   { params }: { params: Promise<{ sonum: string }> }
 ) {
+  const authResult = await requireWriteAuth();
+  if (!authResult.authorized) return authResult.response;
+
   try {
     const { sonum } = await params;
     const soNum = decodeURIComponent(sonum).trim();
+    if (!soNum || soNum.length > 30) {
+      return NextResponse.json(
+        { ok: false, error: "Invalid sonum." },
+        { status: 400 }
+      );
+    }
     const res = await triggerExpressQuotationWrite({
       action: "delete",
       sonum: soNum,

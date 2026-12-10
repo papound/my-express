@@ -1,4 +1,5 @@
 import { bahtText } from "@/lib/baht-text";
+import { escapeHtml } from "@/lib/html-escape";
 import {
   getCompanyLogoBase64,
   getWatermarkLogoBase64,
@@ -194,13 +195,13 @@ export function generateReceiptHtml(data: {
               <div style="display: flex; align-items: flex-start;">
                 ${logoBase64 ? `<img src="${logoBase64}" class="company-logo" alt="Logo" />` : ""}
                 <div>
-                  <div style="font-size: 14.5px; font-weight: 700; color: #000;">${company?.THINAM || ""}</div>
+                  <div style="font-size: 14.5px; font-weight: 700; color: #000;">${escapeHtml(company?.THINAM)}</div>
                   <div style="font-size: 10.5px; color: #333; margin-top: 1px;">
-                    ${company?.ADDR01 || ""} ${company?.ADDR02 || ""}<br>
-                    ${company?.TELNUM || ""}
+                    ${escapeHtml(company?.ADDR01)} ${escapeHtml(company?.ADDR02)}<br>
+                    ${escapeHtml(company?.TELNUM)}
                   </div>
                   <div style="font-size: 10.5px; color: #333; margin-top: 2px;">
-                    <span style="font-weight: 600;">เลขประจำตัวผู้เสียภาษี/ Tax ID</span> &nbsp; <span class="font-mono font-bold">${company?.TAXID || ""}</span> &nbsp;&nbsp;&nbsp; ☑ สนญ.
+                    <span style="font-weight: 600;">เลขประจำตัวผู้เสียภาษี/ Tax ID</span> &nbsp; <span class="font-mono font-bold">${escapeHtml(company?.TAXID)}</span> &nbsp;&nbsp;&nbsp; ☑ สนญ.
                   </div>
                 </div>
               </div>
@@ -224,22 +225,22 @@ export function generateReceiptHtml(data: {
                 <table style="width: 100%; border-collapse: collapse;">
                   <tr>
                     <td style="width: 65px; font-weight: 600; vertical-align: top;">ลูกค้า<br><span style="font-size: 9px; font-weight: 400; color: #555;">Customer</span></td>
-                    <td style="vertical-align: top; font-weight: 600;">${invoice.CUSCOD}</td>
+                    <td style="vertical-align: top; font-weight: 600;">${escapeHtml(invoice.CUSCOD)}</td>
                   </tr>
                   <tr>
                     <td colspan="2" style="font-weight: 600; font-size: 11px; padding-top: 1px;">
-                      ${customer?.PRENAM ? customer.PRENAM + " " : ""}${customer?.CUSNAM || ""}
+                      ${customer?.PRENAM ? escapeHtml(customer.PRENAM) + " " : ""}${escapeHtml(customer?.CUSNAM)}
                     </td>
                   </tr>
                   <tr>
                     <td colspan="2" style="color: #333; line-height: 1.3; padding-top: 1px;">
-                      ${customer?.ADDR01 || ""} ${customer?.ADDR02 || ""}<br>
-                      ${customer?.ADDR03 || ""} ${customer?.ZIPCOD || ""}
+                      ${escapeHtml(customer?.ADDR01)} ${escapeHtml(customer?.ADDR02)}<br>
+                      ${escapeHtml(customer?.ADDR03)} ${escapeHtml(customer?.ZIPCOD)}
                     </td>
                   </tr>
                   <tr>
                     <td colspan="2" style="color: #333; padding-top: 2px;">
-                      <span style="font-weight: 600;">เลขประจำตัวผู้เสียภาษี</span> &nbsp; <span class="font-mono">${customer?.TAXID || "-"}</span> &nbsp;&nbsp;&nbsp; <span>☑ ${customer?.ORGNUM ? `สาขาที่ ${customer.ORGNUM}` : "สำนักงานใหญ่"}</span>
+                      <span style="font-weight: 600;">เลขประจำตัวผู้เสียภาษี</span> &nbsp; <span class="font-mono">${escapeHtml(customer?.TAXID) || "-"}</span> &nbsp;&nbsp;&nbsp; <span>☑ ${customer?.ORGNUM ? `สาขาที่ ${escapeHtml(customer.ORGNUM)}` : "สำนักงานใหญ่"}</span>
                     </td>
                   </tr>
                 </table>
@@ -250,7 +251,7 @@ export function generateReceiptHtml(data: {
                 <table style="width: 100%; border-collapse: collapse; font-size: 10.5px;">
                   <tr>
                     <td style="font-weight: 600; width: 95px;">เลขที่ใบเสร็จ<br><span style="font-size: 9px; font-weight: 400; color: #555;">Receipt No.</span></td>
-                    <td style="text-align: right; font-family: monospace; font-weight: 700; font-size: 12px;">${invoice.DOCNUM}</td>
+                    <td style="text-align: right; font-family: monospace; font-weight: 700; font-size: 12px;">${escapeHtml(invoice.DOCNUM)}</td>
                   </tr>
                   <tr>
                     <td style="font-weight: 600; padding-top: 3px;">วันที่<br><span style="font-size: 9px; font-weight: 400; color: #555;">Date</span></td>
@@ -258,7 +259,7 @@ export function generateReceiptHtml(data: {
                   </tr>
                   <tr>
                     <td style="font-weight: 600; padding-top: 3px;">พนักงานขาย<br><span style="font-size: 9px; font-weight: 400; color: #555;">Salesman</span></td>
-                    <td style="text-align: right; padding-top: 3px;">${invoice.SLMCOD || "-"}</td>
+                    <td style="text-align: right; padding-top: 3px;">${escapeHtml(invoice.SLMCOD) || "-"}</td>
                   </tr>
                 </table>
               </td>
@@ -286,7 +287,7 @@ export function generateReceiptHtml(data: {
                   (it: any, idx: number) => `
                 <tr style="height: 27px;">
                   <td style="text-align: center; font-family: monospace;">${it.SEQNUM ? parseInt(it.SEQNUM, 10) : idx + 1}</td>
-                  <td style="text-align: left; padding-left: 8px; font-family: monospace; font-weight: 700;">${it.DOCNUM}</td>
+                  <td style="text-align: left; padding-left: 8px; font-family: monospace; font-weight: 700;">${escapeHtml(it.DOCNUM)}</td>
                   <td style="text-align: center;">${fmtThaiDateShort(it.DOCDAT)}</td>
                   <td style="text-align: center;">${fmtThaiDateShort(it.DUEDAT)}</td>
                   <td style="text-align: right; font-family: monospace;">${fmtMoney(it.AMOUNT || it.RCVAMT)}</td>
@@ -387,7 +388,7 @@ export function generateReceiptHtml(data: {
               <!-- Right: Signatures -->
               <td style="width: 35%; vertical-align: top; padding: 6px 8px; text-align: center;">
                 <div style="font-size: 9px; color: #333;">ในนาม</div>
-                <div style="font-weight: 700; font-size: 11px; margin-bottom: 6px;">${company?.THINAM || ""}</div>
+                <div style="font-weight: 700; font-size: 11px; margin-bottom: 6px;">${escapeHtml(company?.THINAM)}</div>
 
                 <div style="margin-bottom: 8px;">
                   ${signatureBase64 ? `
