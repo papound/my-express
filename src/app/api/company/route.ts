@@ -1,7 +1,11 @@
 import { readAll, cleanStr } from "@/lib/dbf/reader";
+import { requireAuth } from "@/lib/auth-guard";
 import { NextResponse } from "next/server";
 
 export async function GET() {
+  const authResult = await requireAuth();
+  if (!authResult.authorized) return authResult.response;
+
   try {
     const rawInfo = await readAll<Record<string, unknown>>("ISINFO");
     const info = rawInfo[0];

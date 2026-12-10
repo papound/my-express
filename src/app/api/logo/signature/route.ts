@@ -1,3 +1,5 @@
+import { requireAuth } from "@/lib/auth-guard";
+import { ALLOWED_SIGNATURE_ROLES } from "@/lib/validation";
 import { NextResponse } from "next/server";
 import {
   getAuthorizedSignatureBuffer,
@@ -10,10 +12,21 @@ const TRANSPARENT_1PX_PNG = Buffer.from(
   "base64"
 );
 
+const ALLOWED_IMAGE_MIMES: Record<string, string> = {
+  png: "image/png",
+  jpeg: "image/jpeg",
+  jpg: "image/jpeg",
+  webp: "image/webp",
+};
+
 export async function GET(request: Request) {
+  const authResult = await requireAuth();
+  if (!authResult.authorized) return authResult.response;
+
   try {
     const { searchParams } = new URL(request.url);
-    const role = searchParams.get("role") || "authorized";
+    const rawRole = searchParams.get("role") || "authorized";
+    const role = ALLOWED_SIGNATURE_ROLES.has(rawRole) ? rawRole : "authorized";
 
     const config = getSignaturesConfig();
     const roleCfg = config[role];
@@ -29,10 +42,12 @@ export async function GET(request: Request) {
       }
 
       if (roleCfg.type === "custom" && roleCfg.dataUrl) {
-        // Parse data URL: data:image/png;base64,...
-        const match = roleCfg.dataUrl.match(/^data:image\/(\w+);base64,(.+)$/);
+        // Parse data URL: restrict to png/jpeg/webp
+        const match = roleCfg.dataUrl.match(
+          /^data:image\/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=]+)$/
+        );
         if (match) {
-          const mimeType = match[1] === "png" ? "image/png" : `image/${match[1]}`;
+          const mimeType = ALLOWED_IMAGE_MIMES[match[1].toLowerCase()];
           const buffer = Buffer.from(match[2], "base64");
           return new NextResponse(new Uint8Array(buffer), {
             headers: {

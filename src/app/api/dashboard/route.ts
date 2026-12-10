@@ -1,7 +1,11 @@
 import { readAll, cleanStr, cleanNum, cleanDate } from "@/lib/dbf/reader";
+import { requireAuth } from "@/lib/auth-guard";
 import { NextResponse } from "next/server";
 
 export async function GET() {
+  const authResult = await requireAuth();
+  if (!authResult.authorized) return authResult.response;
+
   try {
     const [rawTrn, rawMas, rawSo, rawBil, rawInfo] = await Promise.all([
       readAll<Record<string, unknown>>("ARTRN"),

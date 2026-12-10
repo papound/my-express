@@ -1,3 +1,9 @@
+import { requireAuth, requireWriteAuth } from "@/lib/auth-guard";
+import {
+  ALLOWED_SIGNATURE_ROLES,
+  ALLOWED_SIGNATURE_TYPES,
+  isValidPngDataUrl,
+} from "@/lib/validation";
 import { NextResponse } from "next/server";
 import {
   getSignaturesConfig,
@@ -9,6 +15,9 @@ import {
 import { getActiveDataPath } from "@/lib/dbf/company-context";
 
 export async function GET() {
+  const authResult = await requireAuth();
+  if (!authResult.authorized) return authResult.response;
+
   try {
     const dataPath = await getActiveDataPath();
     const fullConfig = getSignaturesConfig() as Record<string, any>;
@@ -31,13 +40,68 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const authResult = await requireWriteAuth();
+  if (!authResult.authorized) return authResult.response;
+
   try {
     const body = await request.json();
 
     // Supports updating a single role or multiple roles
     const currentConfig = getSignaturesConfig() as Record<string, any>;
 
-    if (body.config && typeof body.config === "object") {
+    if (body.config && typeof body.config === "object" && !Array.isArray(body.config)) {
+      for (const [cfgRole, cfgVal] of Object.entries(body.config)) {
+        if (!ALLOWED_SIGNATURE_ROLES.has(cfgRole)) {
+          return NextResponse.json(
+            { error: `Invalid signature role: ${cfgRole}` },
+            { status: 400 }
+          );
+        }
+        if (!cfgVal || typeof cfgVal !== "object") {
+          return NextResponse.json(
+            { error: `Invalid config entry for role: ${cfgRole}` },
+            { status: 400 }
+          );
+        }
+        const entry = cfgVal as Record<string, unknown>;
+        if (
+          typeof entry.type !== "string" ||
+          !ALLOWED_SIGNATURE_TYPES.has(entry.type)
+        ) {
+          return NextResponse.json(
+            { error: `Invalid signature type for role: ${cfgRole}` },
+            { status: 400 }
+          );
+        }
+        if (entry.dataUrl !== undefined && entry.dataUrl !== null && !isValidPngDataUrl(entry.dataUrl)) {
+          return NextResponse.json(
+            { error: `Invalid PNG dataUrl or exceeds 700KB for role: ${cfgRole}` },
+            { status: 400 }
+          );
+        }
+      }
+
+      if (body.library !== undefined) {
+        if (!Array.isArray(body.library) || body.library.length > 50) {
+          return NextResponse.json(
+            { error: "Invalid signature library format or size" },
+            { status: 400 }
+          );
+        }
+        for (const item of body.library) {
+          if (
+            !item ||
+            typeof item !== "object" ||
+            !isValidPngDataUrl((item as Record<string, unknown>).dataUrl)
+          ) {
+            return NextResponse.json(
+              { error: "Library items must contain a valid PNG dataUrl (max 700KB)" },
+              { status: 400 }
+            );
+          }
+        }
+      }
+
       const mergedLibrary = Array.isArray(body.library)
         ? body.library
         : Array.isArray(currentConfig.__library)
@@ -66,17 +130,32 @@ export async function POST(request: Request) {
       dataUrl?: string | null;
     };
 
-    if (!role) {
+    if (!role || typeof role !== "string" || !ALLOWED_SIGNATURE_ROLES.has(role)) {
       return NextResponse.json(
-        { error: "Role is required" },
+        { error: "Invalid or missing signature role" },
+        { status: 400 }
+      );
+    }
+
+    const sigType = type || "default";
+    if (!ALLOWED_SIGNATURE_TYPES.has(sigType)) {
+      return NextResponse.json(
+        { error: "Invalid signature type" },
+        { status: 400 }
+      );
+    }
+
+    if (dataUrl !== undefined && dataUrl !== null && !isValidPngDataUrl(dataUrl)) {
+      return NextResponse.json(
+        { error: "dataUrl must be a valid PNG data URL (max 700KB)" },
         { status: 400 }
       );
     }
 
     const prevRoleDataUrl = currentConfig[role]?.dataUrl || null;
     const roleConfig: SignatureRoleConfig = {
-      type: type || "default",
-      dataUrl: type === "custom" ? (dataUrl || prevRoleDataUrl) : prevRoleDataUrl,
+      type: sigType,
+      dataUrl: sigType === "custom" ? (dataUrl || prevRoleDataUrl) : prevRoleDataUrl,
       updatedAt: new Date().toISOString(),
     };
 

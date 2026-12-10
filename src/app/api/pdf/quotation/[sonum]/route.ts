@@ -2,12 +2,16 @@ import { readAll, cleanStr, cleanNum, cleanDate } from "@/lib/dbf/reader";
 import { getActiveDataPath } from "@/lib/dbf/company-context";
 import { renderHtmlToPdf } from "@/lib/pdf/renderer";
 import { generateQuotationHtml } from "@/lib/pdf/templates";
+import { requireAuth } from "@/lib/auth-guard";
 import { NextResponse } from "next/server";
 
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ sonum: string }> }
 ) {
+  const authResult = await requireAuth();
+  if (!authResult.authorized) return authResult.response;
+
   try {
     const { sonum } = await params;
     const soNum = decodeURIComponent(sonum).trim();

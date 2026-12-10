@@ -2,12 +2,16 @@ import { readAll, cleanStr, cleanNum, cleanDate } from "@/lib/dbf/reader";
 import { getActiveDataPath } from "@/lib/dbf/company-context";
 import { renderHtmlToPdf } from "@/lib/pdf/renderer";
 import { generateBillingHtml } from "@/lib/pdf/templates";
+import { requireAuth } from "@/lib/auth-guard";
 import { NextResponse } from "next/server";
 
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ bilnum: string }> }
 ) {
+  const authResult = await requireAuth();
+  if (!authResult.authorized) return authResult.response;
+
   try {
     const { bilnum } = await params;
     const bilNum = decodeURIComponent(bilnum).trim();
