@@ -17,6 +17,22 @@ interface ProductOption {
   SELLPR1: number;
 }
 
+interface QuotationOption {
+  SONUM: string;
+  SODAT: string | null;
+  YOUREF: string;
+  NETAMT: number;
+  DOCSTAT: string;
+}
+
+interface DepositOption {
+  DOCNUM: string;
+  DOCDAT: string | null;
+  NETAMT: number;
+  REMAMT: number;
+  DOCSTAT: string;
+}
+
 export interface InvoiceLineItem {
   stkcod: string;
   stkdes: string;
@@ -73,7 +89,11 @@ export function CreateInvoiceModal({ onClose, onCreated, initialData }: CreateIn
   const [youref, setYouref] = useState(initialData?.youref || "");
   const [flgvat, setFlgvat] = useState(initialData?.flgvat || "2");
   const [sonum, setSonum] = useState(initialData?.sonum || "");
+  const [soOptions, setSoOptions] = useState<QuotationOption[]>([]);
+  const [showSoDropdown, setShowSoDropdown] = useState(false);
   const [advnum, setAdvnum] = useState(initialData?.advnum || "");
+  const [advOptions, setAdvOptions] = useState<DepositOption[]>([]);
+  const [showAdvDropdown, setShowAdvDropdown] = useState(false);
   const [advamt, setAdvamt] = useState<string>(
     initialData?.advamt ? String(initialData.advamt) : ""
   );
@@ -106,6 +126,31 @@ export function CreateInvoiceModal({ onClose, onCreated, initialData }: CreateIn
     }, 250);
     return () => clearTimeout(t);
   }, [cusSearch, selectedCus]);
+
+  useEffect(() => {
+    if (!selectedCus?.CUSCOD) {
+      setSoOptions([]);
+      setAdvOptions([]);
+      return;
+    }
+    let cancelled = false;
+    const cusParam = encodeURIComponent(selectedCus.CUSCOD);
+    Promise.all([
+      fetch(`/api/quotations?cuscod=${cusParam}&limit=50`).then((r) => r.json()).catch(() => ({ data: [] })),
+      fetch(`/api/invoices?rectyp=0&cuscod=${cusParam}&limit=50`).then((r) => r.json()).catch(() => ({ data: [] })),
+    ]).then(([soJson, advJson]) => {
+      if (cancelled) return;
+      const sos: QuotationOption[] = (soJson.data ?? []).filter((q: QuotationOption) => q.DOCSTAT !== "C");
+      const advs: DepositOption[] = (advJson.data ?? []).filter(
+        (d: DepositOption) => d.DOCSTAT !== "C" && (d.REMAMT ?? 0) > 0
+      );
+      setSoOptions(sos);
+      setAdvOptions(advs);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedCus]);
 
   useEffect(() => {
     if (!prodSearch.trim()) {
@@ -431,25 +476,150 @@ export function CreateInvoiceModal({ onClose, onCreated, initialData }: CreateIn
 
           {/* Optional SO & Deposit */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
+            <div className="relative">
               <label className="block text-xs font-semibold text-slate-700 mb-1">เลขที่ใบเสนอราคา (SONUM)</label>
-              <input
-                type="text"
-                placeholder="ไม่บังคับ"
-                value={sonum}
-                onChange={(e) => setSonum(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-              />
+              <div className="relative">
+                <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  placeholder={selectedCus ? "ค้นหา/เลือกใบเสนอราคา..." : "เลือกลูกค้าก่อน (ไม่บังคับ)"}
+                  value={sonum}
+                  onFocus={() => setShowSoDropdown(true)}
+                  onBlur={() => setTimeout(() => setShowSoDropdown(false), 180)}
+                  onChange={(e) => {
+                    setSonum(e.target.value);
+                    setShowSoDropdown(true);
+                  }}
+                  className="w-full pl-8 pr-7 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                />
+                {sonum && (
+                  <button
+                    type="button"
+                    onClick={() => setSonum("")}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                    title="ล้าง"
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+              </div>
+              {showSoDropdown && selectedCus && (
+                <div className="absolute z-20 left-0 right-0 mt-1 max-h-44 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-lg divide-y divide-slate-100">
+                  {soOptions
+                    .filter((q) => {
+                      const qStr = sonum.trim().toLowerCase();
+                      if (!qStr) return true;
+                      return (
+                        q.SONUM.toLowerCase().includes(qStr) ||
+                        (q.YOUREF || "").toLowerCase().includes(qStr)
+                      );
+                    })
+                    .slice(0, 15)
+                    .map((q) => (
+                      <button
+                        key={q.SONUM}
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => {
+                          setSonum(q.SONUM);
+                          setShowSoDropdown(false);
+                        }}
+                        className="w-full text-left px-3 py-2 text-xs hover:bg-blue-50 transition flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-mono font-bold text-slate-900">{q.SONUM}</div>
+                          {q.YOUREF && (
+                            <div className="text-[11px] text-slate-500 truncate">{q.YOUREF}</div>
+                          )}
+                        </div>
+                        <span className="text-[11px] text-slate-600 shrink-0">
+                          ฿{(q.NETAMT || 0).toLocaleString("th-TH", { minimumFractionDigits: 2 })}
+                        </span>
+                      </button>
+                    ))}
+                  {soOptions.filter((q) => {
+                    const qStr = sonum.trim().toLowerCase();
+                    if (!qStr) return true;
+                    return (
+                      q.SONUM.toLowerCase().includes(qStr) ||
+                      (q.YOUREF || "").toLowerCase().includes(qStr)
+                    );
+                  }).length === 0 && (
+                    <div className="px-3 py-2.5 text-[11px] text-slate-400 text-center">
+                      ไม่พบใบเสนอราคาของลูกค้านี้
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
-            <div>
+            <div className="relative">
               <label className="block text-xs font-semibold text-slate-700 mb-1">เลขที่ใบมัดจำ (ADVNUM)</label>
-              <input
-                type="text"
-                placeholder="ไม่บังคับ"
-                value={advnum}
-                onChange={(e) => setAdvnum(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-              />
+              <div className="relative">
+                <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  placeholder={selectedCus ? "ค้นหา/เลือกใบมัดจำ..." : "เลือกลูกค้าก่อน (ไม่บังคับ)"}
+                  value={advnum}
+                  onFocus={() => setShowAdvDropdown(true)}
+                  onBlur={() => setTimeout(() => setShowAdvDropdown(false), 180)}
+                  onChange={(e) => {
+                    setAdvnum(e.target.value);
+                    setShowAdvDropdown(true);
+                  }}
+                  className="w-full pl-8 pr-7 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                />
+                {advnum && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAdvnum("");
+                      setAdvamt("");
+                    }}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                    title="ล้าง"
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+              </div>
+              {showAdvDropdown && selectedCus && (
+                <div className="absolute z-20 left-0 right-0 mt-1 max-h-44 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-lg divide-y divide-slate-100">
+                  {advOptions
+                    .filter((d) => {
+                      const qStr = advnum.trim().toLowerCase();
+                      if (!qStr) return true;
+                      return d.DOCNUM.toLowerCase().includes(qStr);
+                    })
+                    .slice(0, 15)
+                    .map((d) => (
+                      <button
+                        key={d.DOCNUM}
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => {
+                          setAdvnum(d.DOCNUM);
+                          setAdvamt(String(d.REMAMT));
+                          setShowAdvDropdown(false);
+                        }}
+                        className="w-full text-left px-3 py-2 text-xs hover:bg-blue-50 transition flex items-center justify-between gap-2"
+                      >
+                        <span className="font-mono font-bold text-slate-900">{d.DOCNUM}</span>
+                        <span className="text-[11px] text-emerald-700 font-medium shrink-0">
+                          คงเหลือ ฿{(d.REMAMT || 0).toLocaleString("th-TH", { minimumFractionDigits: 2 })}
+                        </span>
+                      </button>
+                    ))}
+                  {advOptions.filter((d) => {
+                    const qStr = advnum.trim().toLowerCase();
+                    if (!qStr) return true;
+                    return d.DOCNUM.toLowerCase().includes(qStr);
+                  }).length === 0 && (
+                    <div className="px-3 py-2.5 text-[11px] text-slate-400 text-center">
+                      ไม่พบใบมัดจำคงเหลือของลูกค้านี้
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">ยอดหักมัดจำ (ADVAMT)</label>
