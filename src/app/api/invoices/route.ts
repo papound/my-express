@@ -18,7 +18,8 @@ export async function GET(request: Request) {
 
   try {
     const { searchParams } = new URL(request.url);
-    const rectyp = searchParams.get("rectyp") ?? "all"; // "1"=เงินสด, "2"=เครดิต, "all"
+    const rectyp = searchParams.get("rectyp") ?? "all";
+    const cuscod = searchParams.get("cuscod")?.trim() ?? ""; // "1"=เงินสด, "2"=เครดิต, "all"
     const search = cleanSearchQuery(searchParams.get("search"));
     const dateFrom = searchParams.get("from"); // YYYY-MM-DD
     const dateTo = searchParams.get("to");
@@ -126,6 +127,10 @@ export async function GET(request: Request) {
       } else {
         records = records.filter((r) => r.RECTYP === rectyp);
       }
+    }
+
+    if (cuscod) {
+      records = records.filter((r) => r.CUSCOD === cuscod);
     }
 
     // Filter by date range

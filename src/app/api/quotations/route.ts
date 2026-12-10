@@ -21,6 +21,7 @@ export async function GET(request: Request) {
     const dateFrom = searchParams.get("from");
     const dateTo = searchParams.get("to");
     const status = searchParams.get("status") ?? "all";
+    const cuscod = searchParams.get("cuscod")?.trim() ?? "";
     const page = Math.max(1, parseInt(searchParams.get("page") ?? "1"));
     const limit = Math.min(200, parseInt(searchParams.get("limit") ?? "20"));
 
@@ -92,6 +93,7 @@ export async function GET(request: Request) {
     });
 
     if (status !== "all") records = records.filter((r) => r.DOCSTAT === status);
+    if (cuscod) records = records.filter((r) => r.CUSCOD === cuscod);
     if (dateFrom) {
       const from = new Date(dateFrom);
       records = records.filter((r) => r.SODAT && r.SODAT >= from);
