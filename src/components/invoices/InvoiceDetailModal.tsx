@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { X, Printer, RefreshCw, Layers, ArrowLeft, Download, PenTool } from "lucide-react";
+import { X, Printer, RefreshCw, Layers, ArrowLeft, Download, PenTool, Pencil, Ban } from "lucide-react";
+import type { InvoiceFormInitialData } from "@/components/invoices/CreateInvoiceModal";
 import { printPdf, downloadPdf } from "@/lib/pdf/client";
 import { SignaturePadModal } from "@/components/signatures/SignaturePadModal";
 import {
@@ -34,9 +35,15 @@ import { BillingDetailModal } from "@/components/billing/BillingDetailModal";
 export function InvoiceDetailModal({
   docnum,
   onClose,
+  activeCompanyId,
+  onMutated,
+  onEdit,
 }: {
   docnum: string | null;
   onClose: () => void;
+  activeCompanyId?: string;
+  onMutated?: () => void;
+  onEdit?: (initial: InvoiceFormInitialData) => void;
 }) {
   const [docStack, setDocStack] = useState<string[]>([]);
   const [data, setData] = useState<any | null>(null);
@@ -45,6 +52,7 @@ export function InvoiceDetailModal({
   const [activeTab, setActiveTab] = useState<"all" | number>(1);
   const [popupBilnum, setPopupBilnum] = useState<string | null>(null);
   const [showSignatureModal, setShowSignatureModal] = useState(false);
+  const [mutating, setMutating] = useState<"cancel" | null>(null);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -123,6 +131,73 @@ export function InvoiceDetailModal({
     data?.invoice?.RECTYP === "1" || currentDocnum.toUpperCase().startsWith("HS");
   const isReceipt =
     data?.invoice?.RECTYP === "9" || currentDocnum.toUpperCase().startsWith("RE");
+
+  const rawRectyp = data?.invoice?.RECTYP || "";
+  const docstat = data?.invoice?.DOCSTAT || "";
+  const canEditType = rawRectyp === "0" || rawRectyp === "1" || rawRectyp === "3";
+  const canWrite =
+    activeCompanyId === "WriteTes" &&
+    Boolean(data?.invoice) &&
+    canEditType &&
+    docstat !== "C" &&
+    docstat !== "P" &&
+    docstat !== "R" &&
+    docstat !== "F";
+
+  const handleEditClick = () => {
+    if (!data?.invoice || !onEdit || !canEditType) return;
+    const rawDate = data.invoice.DOCDAT
+      ? String(data.invoice.DOCDAT).slice(0, 10)
+      : new Date().toISOString().slice(0, 10);
+    onEdit({
+      docnum: data.invoice.DOCNUM,
+      rectyp: rawRectyp as "0" | "1" | "3",
+      cuscod: data.invoice.CUSCOD,
+      cusnam: data.customer?.CUSNAM || data.invoice.CUSCOD,
+      docdat: rawDate,
+      youref: data.invoice.YOUREF || "",
+      flgvat: data.invoice.FLGVAT || "2",
+      sonum: data.invoice.SONUM || "",
+      advnum: data.invoice.ADVNUM || "",
+      advamt: data.invoice.ADVAMT || 0,
+      paytrm: data.invoice.PAYTRM ?? 30,
+      items: (data.items || []).map((it: any) => ({
+        stkcod: it.STKCOD,
+        stkdes: it.STKDES,
+        tqucod: it.TQUCOD || "ตั",
+        ordqty: it.TRNQTY ?? it.ORDQTY ?? 1,
+        unitpr: it.UNITPR ?? 0,
+      })),
+    });
+  };
+
+  const handleCancelInvoice = async () => {
+    if (!data?.invoice?.DOCNUM) return;
+    const targetDocnum = data.invoice.DOCNUM;
+    if (!window.confirm(`ยืนยันยกเลิกเอกสาร ${targetDocnum} (DOCSTAT = C) ใน WriteTes?`)) {
+      return;
+    }
+    setMutating("cancel");
+    setError("");
+    try {
+      const res = await fetch(`/api/invoices/${encodeURIComponent(targetDocnum)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "cancel" }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        setError(json.error || "ไม่สามารถยกเลิกเอกสารได้");
+        return;
+      }
+      onMutated?.();
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "เกิดข้อผิดพลาด");
+    } finally {
+      setMutating(null);
+    }
+  };
 
   return createPortal(
     <div className="fixed inset-0 z-[60] overflow-y-auto">
@@ -209,6 +284,32 @@ export function InvoiceDetailModal({
               <PenTool size={14} className="text-indigo-600" />
               <span>ลายเซ็น</span>
             </button>
+
+            {canWrite && onEdit && (
+              <button
+                type="button"
+                onClick={handleEditClick}
+                disabled={mutating !== null}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-800 hover:bg-amber-100 transition shadow-sm cursor-pointer disabled:opacity-50"
+                title="แก้ไขเอกสาร (WriteTes)"
+              >
+                <Pencil size={13} />
+                <span>แก้ไข</span>
+              </button>
+            )}
+
+            {canWrite && (
+              <button
+                type="button"
+                onClick={handleCancelInvoice}
+                disabled={mutating !== null}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-orange-50 border border-orange-200 text-xs font-semibold text-orange-700 hover:bg-orange-100 transition shadow-sm cursor-pointer disabled:opacity-50"
+                title="ยกเลิกเอกสาร (DOCSTAT=C)"
+              >
+                {mutating === "cancel" ? <RefreshCw size={13} className="animate-spin" /> : <Ban size={13} />}
+                <span>ยกเลิกใบ</span>
+              </button>
+            )}
 
             <button
               onClick={onClose}

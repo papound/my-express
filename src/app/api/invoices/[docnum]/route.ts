@@ -1,5 +1,7 @@
 import { readAll, cleanStr, cleanNum, cleanDate } from "@/lib/dbf/reader";
-import { requireAuth } from "@/lib/auth-guard";
+import { requireAuth, requireWriteAuth } from "@/lib/auth-guard";
+import { triggerExpressInvoiceWrite } from "@/lib/jenkins/express-write";
+import { validateInvoicePayload } from "@/lib/validation";
 import { NextResponse } from "next/server";
 
 export async function GET(
@@ -255,6 +257,99 @@ export async function GET(
     console.error("GET /api/invoices/[docnum] error:", err);
     return NextResponse.json(
       { error: "ไม่สามารถโหลดรายละเอียดเอกสาร", detail: String(err) },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PATCH(
+  request: Request,
+  { params }: { params: Promise<{ docnum: string }> }
+) {
+  const authResult = await requireWriteAuth();
+  if (!authResult.authorized) return authResult.response;
+
+  try {
+    const { docnum } = await params;
+    const docNum = decodeURIComponent(docnum).trim();
+    if (!docNum || docNum.length > 30) {
+      return NextResponse.json(
+        { ok: false, error: "Invalid docnum." },
+        { status: 400 }
+      );
+    }
+
+    const body = await request.json();
+    const action = body?.action === "cancel" ? "cancel" : "update";
+    const userid =
+      authResult.user.name || authResult.user.email || authResult.user.id || undefined;
+
+    if (action === "cancel") {
+      const res = await triggerExpressInvoiceWrite(
+        {
+          action: "cancel",
+          docnum: docNum,
+        },
+        userid
+      );
+      return NextResponse.json(res.data, { status: res.status });
+    }
+
+    const validation = validateInvoicePayload(body);
+    if (!validation.ok) {
+      return NextResponse.json(
+        { ok: false, error: validation.error },
+        { status: 400 }
+      );
+    }
+
+    const res = await triggerExpressInvoiceWrite(
+      {
+        action: "update",
+        docnum: docNum,
+        ...validation.data,
+      },
+      userid
+    );
+    return NextResponse.json(res.data, { status: res.status });
+  } catch (err) {
+    return NextResponse.json(
+      { ok: false, error: String(err) },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(
+  _request: Request,
+  { params }: { params: Promise<{ docnum: string }> }
+) {
+  const authResult = await requireWriteAuth();
+  if (!authResult.authorized) return authResult.response;
+
+  try {
+    const { docnum } = await params;
+    const docNum = decodeURIComponent(docnum).trim();
+    if (!docNum || docNum.length > 30) {
+      return NextResponse.json(
+        { ok: false, error: "Invalid docnum." },
+        { status: 400 }
+      );
+    }
+
+    const userid =
+      authResult.user.name || authResult.user.email || authResult.user.id || undefined;
+    const res = await triggerExpressInvoiceWrite(
+      {
+        action: "delete",
+        docnum: docNum,
+      },
+      userid
+    );
+    return NextResponse.json(res.data, { status: res.status });
+  } catch (err) {
+    return NextResponse.json(
+      { ok: false, error: String(err) },
       { status: 500 }
     );
   }

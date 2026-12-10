@@ -13,11 +13,16 @@ import {
   Link2,
   Clock,
   FileText,
+  Plus,
 } from "lucide-react";
 import Link from "next/link";
 import { AppShell } from "@/components/layout/AppShell";
 import { printPdf, downloadPdf } from "@/lib/pdf/client";
 import { InvoiceDetailModal } from "@/components/invoices/InvoiceDetailModal";
+import {
+  CreateInvoiceModal,
+  type InvoiceFormInitialData,
+} from "@/components/invoices/CreateInvoiceModal";
 import { BillingDetailModal } from "@/components/billing/BillingDetailModal";
 import { Pagination } from "@/components/common/Pagination";
 
@@ -114,6 +119,22 @@ export default function InvoicesPage() {
   const [limit, setLimit] = useState(20);
   const [popupDocnum, setPopupDocnum] = useState<string | null>(null);
   const [popupBilnum, setPopupBilnum] = useState<string | null>(null);
+  const [activeCompanyId, setActiveCompanyId] = useState<string>("");
+  const [activeMode, setActiveMode] = useState<"realtime" | "snapshot">("realtime");
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [editingInvoice, setEditingInvoice] = useState<InvoiceFormInitialData | null>(null);
+
+  useEffect(() => {
+    fetch("/api/companies")
+      .then((r) => r.json())
+      .then((j) => {
+        setActiveCompanyId(j.activeCompanyId || "");
+        if (j.activeMode === "snapshot" || j.activeMode === "realtime") {
+          setActiveMode(j.activeMode);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -154,13 +175,24 @@ export default function InvoicesPage() {
               ฉบับในฐานข้อมูล ARTRN.DBF
             </p>
           </div>
-          <button
-            onClick={fetchData}
-            className="inline-flex items-center justify-center gap-2 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200/80 hover:bg-slate-50 rounded-xl shadow-sm transition self-start sm:self-auto"
-          >
-            <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
-            รีเฟรชข้อมูล
-          </button>
+          <div className="flex items-center gap-2 self-start sm:self-auto">
+            {activeMode === "realtime" && activeCompanyId === "WriteTes" && (
+              <button
+                onClick={() => setShowCreateModal(true)}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-sm transition"
+              >
+                <Plus size={14} />
+                สร้างบิล (WriteTes)
+              </button>
+            )}
+            <button
+              onClick={fetchData}
+              className="inline-flex items-center justify-center gap-2 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200/80 hover:bg-slate-50 rounded-xl shadow-sm transition"
+            >
+              <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
+              รีเฟรชข้อมูล
+            </button>
+          </div>
         </div>
 
         {/* Filter and Search Bar Card */}
@@ -511,7 +543,28 @@ export default function InvoicesPage() {
         <InvoiceDetailModal
           docnum={popupDocnum}
           onClose={() => setPopupDocnum(null)}
+          activeCompanyId={activeMode === "realtime" ? activeCompanyId : ""}
+          onMutated={fetchData}
+          onEdit={(initial) => {
+            setPopupDocnum(null);
+            setEditingInvoice(initial);
+            setShowCreateModal(true);
+          }}
         />
+
+        {/* Create / Edit Invoice Modal (WriteTes Sandbox only) */}
+        {showCreateModal && (
+          <CreateInvoiceModal
+            initialData={editingInvoice}
+            onClose={() => {
+              setShowCreateModal(false);
+              setEditingInvoice(null);
+            }}
+            onCreated={() => {
+              fetchData();
+            }}
+          />
+        )}
 
         {/* Billing Detail Popup Modal */}
         <BillingDetailModal

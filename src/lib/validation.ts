@@ -151,3 +151,377 @@ export function validateQuotationPayload(
     },
   };
 }
+
+export interface ValidatedInvoicePayload {
+  rectyp: "0" | "1" | "3";
+  cuscod: string;
+  docdat?: string;
+  youref: string;
+  flgvat: string;
+  sonum?: string;
+  advnum?: string;
+  advamt?: number;
+  paytrm?: number;
+  items: Array<Record<string, unknown>>;
+}
+
+function validateLineItems(
+  rawItems: unknown
+): { ok: true; items: Array<Record<string, unknown>> } | { ok: false; error: string } {
+  if (!Array.isArray(rawItems) || rawItems.length === 0) {
+    return { ok: false, error: "items must be a non-empty array." };
+  }
+  if (rawItems.length > 200) {
+    return { ok: false, error: "items cannot exceed 200 entries." };
+  }
+
+  const validatedItems: Array<Record<string, unknown>> = [];
+  for (let i = 0; i < rawItems.length; i++) {
+    const rawItem = rawItems[i];
+    if (!rawItem || typeof rawItem !== "object") {
+      return { ok: false, error: `items[${i}] must be an object.` };
+    }
+    const item = rawItem as Record<string, unknown>;
+
+    const stkcod = typeof item.stkcod === "string" ? item.stkcod.trim() : "";
+    if (!stkcod || stkcod.length > 40) {
+      return {
+        ok: false,
+        error: `items[${i}].stkcod is required and must be at most 40 characters.`,
+      };
+    }
+
+    const ordqty = Number(item.ordqty);
+    if (!Number.isFinite(ordqty) || ordqty <= 0) {
+      return {
+        ok: false,
+        error: `items[${i}].ordqty must be a finite number greater than 0.`,
+      };
+    }
+
+    const unitpr = Number(item.unitpr);
+    if (!Number.isFinite(unitpr) || unitpr < 0) {
+      return {
+        ok: false,
+        error: `items[${i}].unitpr must be a finite number >= 0.`,
+      };
+    }
+
+    if (
+      item.stkdes !== undefined &&
+      (typeof item.stkdes !== "string" || item.stkdes.length > 200)
+    ) {
+      return {
+        ok: false,
+        error: `items[${i}].stkdes must be a string of at most 200 characters.`,
+      };
+    }
+
+    if (
+      item.tqucod !== undefined &&
+      (typeof item.tqucod !== "string" || item.tqucod.length > 20)
+    ) {
+      return {
+        ok: false,
+        error: `items[${i}].tqucod must be a string of at most 20 characters.`,
+      };
+    }
+
+    if (
+      item.disc !== undefined &&
+      (typeof item.disc !== "string" || item.disc.length > 20)
+    ) {
+      return {
+        ok: false,
+        error: `items[${i}].disc must be a string of at most 20 characters.`,
+      };
+    }
+
+    validatedItems.push({
+      ...item,
+      stkcod,
+      ordqty,
+      unitpr,
+    });
+  }
+
+  return { ok: true, items: validatedItems };
+}
+
+export function validateInvoicePayload(
+  body: unknown
+): { ok: true; data: ValidatedInvoicePayload } | { ok: false; error: string } {
+  if (!body || typeof body !== "object") {
+    return { ok: false, error: "Invalid request body." };
+  }
+
+  const record = body as Record<string, unknown>;
+  const rawRectyp = String(record.rectyp ?? "").trim();
+  if (rawRectyp !== "0" && rawRectyp !== "1" && rawRectyp !== "3") {
+    return {
+      ok: false,
+      error: "rectyp must be '0' (Deposit), '1' (Cash Sale), or '3' (Credit Sale).",
+    };
+  }
+  const rectyp = rawRectyp as "0" | "1" | "3";
+
+  const cuscod = typeof record.cuscod === "string" ? record.cuscod.trim() : "";
+  if (!cuscod || cuscod.length > 30) {
+    return {
+      ok: false,
+      error: "cuscod is required and must be at most 30 characters.",
+    };
+  }
+
+  const docdat =
+    typeof record.docdat === "string" ? record.docdat.trim() : undefined;
+  if (docdat !== undefined && docdat.length > 30) {
+    return { ok: false, error: "docdat must be at most 30 characters." };
+  }
+
+  const youref =
+    typeof record.youref === "string" ? record.youref.trim() : "";
+  if (youref.length > 100) {
+    return { ok: false, error: "youref must be at most 100 characters." };
+  }
+
+  const flgvat =
+    typeof record.flgvat === "string" ? record.flgvat.trim() : "2";
+  if (flgvat.length > 5) {
+    return { ok: false, error: "flgvat must be at most 5 characters." };
+  }
+
+  const sonum =
+    typeof record.sonum === "string" && record.sonum.trim()
+      ? record.sonum.trim()
+      : undefined;
+  if (sonum !== undefined && sonum.length > 30) {
+    return { ok: false, error: "sonum must be at most 30 characters." };
+  }
+
+  const advnum =
+    typeof record.advnum === "string" && record.advnum.trim()
+      ? record.advnum.trim()
+      : undefined;
+  if (advnum !== undefined && advnum.length > 30) {
+    return { ok: false, error: "advnum must be at most 30 characters." };
+  }
+
+  let advamt: number | undefined;
+  if (record.advamt !== undefined && record.advamt !== null && record.advamt !== "") {
+    const parsedAdvamt = Number(record.advamt);
+    if (!Number.isFinite(parsedAdvamt) || parsedAdvamt < 0) {
+      return { ok: false, error: "advamt must be a finite number >= 0." };
+    }
+    advamt = parsedAdvamt;
+  }
+
+  let paytrm: number | undefined;
+  if (record.paytrm !== undefined && record.paytrm !== null && record.paytrm !== "") {
+    const parsedPaytrm = Number(record.paytrm);
+    if (!Number.isFinite(parsedPaytrm) || parsedPaytrm < 0) {
+      return { ok: false, error: "paytrm must be a finite number >= 0." };
+    }
+    paytrm = parsedPaytrm;
+  }
+
+  const itemsResult = validateLineItems(record.items);
+  if (!itemsResult.ok) {
+    return itemsResult;
+  }
+
+  return {
+    ok: true,
+    data: {
+      rectyp,
+      cuscod,
+      docdat,
+      youref,
+      flgvat,
+      sonum,
+      advnum,
+      advamt,
+      paytrm,
+      items: itemsResult.items,
+    },
+  };
+}
+
+export interface ValidatedBillingPayload {
+  cuscod: string;
+  bildat?: string;
+  appdat?: string;
+  paycond: string;
+  remark: string;
+  docnums: string[];
+}
+
+export function validateBillingPayload(
+  body: unknown
+): { ok: true; data: ValidatedBillingPayload } | { ok: false; error: string } {
+  if (!body || typeof body !== "object") {
+    return { ok: false, error: "Invalid request body." };
+  }
+
+  const record = body as Record<string, unknown>;
+  const cuscod = typeof record.cuscod === "string" ? record.cuscod.trim() : "";
+  if (!cuscod || cuscod.length > 30) {
+    return {
+      ok: false,
+      error: "cuscod is required and must be at most 30 characters.",
+    };
+  }
+
+  const bildat =
+    typeof record.bildat === "string" ? record.bildat.trim() : undefined;
+  if (bildat !== undefined && bildat.length > 30) {
+    return { ok: false, error: "bildat must be at most 30 characters." };
+  }
+
+  const appdat =
+    typeof record.appdat === "string" ? record.appdat.trim() : undefined;
+  if (appdat !== undefined && appdat.length > 30) {
+    return { ok: false, error: "appdat must be at most 30 characters." };
+  }
+
+  const paycond =
+    typeof record.paycond === "string" ? record.paycond.trim() : "";
+  if (paycond.length > 100) {
+    return { ok: false, error: "paycond must be at most 100 characters." };
+  }
+
+  const remark =
+    typeof record.remark === "string" ? record.remark.trim() : "";
+  if (remark.length > 200) {
+    return { ok: false, error: "remark must be at most 200 characters." };
+  }
+
+  if (!Array.isArray(record.docnums) || record.docnums.length === 0) {
+    return { ok: false, error: "docnums must be a non-empty array of strings." };
+  }
+  if (record.docnums.length > 200) {
+    return { ok: false, error: "docnums cannot exceed 200 entries." };
+  }
+
+  const docnums: string[] = [];
+  for (let i = 0; i < record.docnums.length; i++) {
+    const raw = record.docnums[i];
+    const docnum = typeof raw === "string" ? raw.trim() : "";
+    if (!docnum || docnum.length > 30) {
+      return {
+        ok: false,
+        error: `docnums[${i}] must be a non-empty string of at most 30 characters.`,
+      };
+    }
+    docnums.push(docnum);
+  }
+
+  return {
+    ok: true,
+    data: {
+      cuscod,
+      bildat,
+      appdat,
+      paycond,
+      remark,
+      docnums,
+    },
+  };
+}
+
+export interface ValidatedReceiptItem {
+  docnum: string;
+  rcvamt: number;
+}
+
+export interface ValidatedReceiptPayload {
+  cuscod: string;
+  docdat?: string;
+  bilnum?: string;
+  payMethod: string;
+  items: ValidatedReceiptItem[];
+}
+
+export function validateReceiptPayload(
+  body: unknown
+): { ok: true; data: ValidatedReceiptPayload } | { ok: false; error: string } {
+  if (!body || typeof body !== "object") {
+    return { ok: false, error: "Invalid request body." };
+  }
+
+  const record = body as Record<string, unknown>;
+  const cuscod = typeof record.cuscod === "string" ? record.cuscod.trim() : "";
+  if (!cuscod || cuscod.length > 30) {
+    return {
+      ok: false,
+      error: "cuscod is required and must be at most 30 characters.",
+    };
+  }
+
+  const docdat =
+    typeof record.docdat === "string" ? record.docdat.trim() : undefined;
+  if (docdat !== undefined && docdat.length > 30) {
+    return { ok: false, error: "docdat must be at most 30 characters." };
+  }
+
+  const bilnum =
+    typeof record.bilnum === "string" && record.bilnum.trim()
+      ? record.bilnum.trim()
+      : undefined;
+  if (bilnum !== undefined && bilnum.length > 30) {
+    return { ok: false, error: "bilnum must be at most 30 characters." };
+  }
+
+  const payMethod =
+    typeof record.payMethod === "string" && record.payMethod.trim()
+      ? record.payMethod.trim()
+      : "cash";
+  if (payMethod.length > 30) {
+    return { ok: false, error: "payMethod must be at most 30 characters." };
+  }
+
+  if (!Array.isArray(record.items) || record.items.length === 0) {
+    return { ok: false, error: "items must be a non-empty array." };
+  }
+  if (record.items.length > 200) {
+    return { ok: false, error: "items cannot exceed 200 entries." };
+  }
+
+  const validatedItems: ValidatedReceiptItem[] = [];
+  for (let i = 0; i < record.items.length; i++) {
+    const rawItem = record.items[i];
+    if (!rawItem || typeof rawItem !== "object") {
+      return { ok: false, error: `items[${i}] must be an object.` };
+    }
+    const item = rawItem as Record<string, unknown>;
+
+    const docnum = typeof item.docnum === "string" ? item.docnum.trim() : "";
+    if (!docnum || docnum.length > 30) {
+      return {
+        ok: false,
+        error: `items[${i}].docnum is required and must be at most 30 characters.`,
+      };
+    }
+
+    const rcvamt = Number(item.rcvamt);
+    if (!Number.isFinite(rcvamt) || rcvamt <= 0) {
+      return {
+        ok: false,
+        error: `items[${i}].rcvamt must be a finite number greater than 0.`,
+      };
+    }
+
+    validatedItems.push({ docnum, rcvamt });
+  }
+
+  return {
+    ok: true,
+    data: {
+      cuscod,
+      docdat,
+      bilnum,
+      payMethod,
+      items: validatedItems,
+    },
+  };
+}
