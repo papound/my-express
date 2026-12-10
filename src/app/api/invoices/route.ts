@@ -22,6 +22,8 @@ export async function GET(request: Request) {
     const search = cleanSearchQuery(searchParams.get("search"));
     const dateFrom = searchParams.get("from"); // YYYY-MM-DD
     const dateTo = searchParams.get("to");
+    const sortBy = searchParams.get("sortBy") === "docnum" ? "docnum" : "docdat";
+    const sortOrder = searchParams.get("sortOrder") === "asc" ? "asc" : "desc";
     const page = Math.max(1, parseInt(searchParams.get("page") ?? "1"));
     const limit = Math.min(200, parseInt(searchParams.get("limit") ?? "20"));
 
@@ -155,10 +157,16 @@ export async function GET(request: Request) {
       );
     }
 
-    // Sort by date descending
-    records.sort(
-      (a, b) => (b.DOCDAT?.getTime() ?? 0) - (a.DOCDAT?.getTime() ?? 0)
-    );
+    // Sort by requested column and direction
+    const dir = sortOrder === "asc" ? 1 : -1;
+    records.sort((a, b) => {
+      if (sortBy === "docnum") {
+        return a.DOCNUM.localeCompare(b.DOCNUM) * dir;
+      }
+      const dateDiff = (a.DOCDAT?.getTime() ?? 0) - (b.DOCDAT?.getTime() ?? 0);
+      if (dateDiff !== 0) return dateDiff * dir;
+      return a.DOCNUM.localeCompare(b.DOCNUM) * dir;
+    });
 
     const total = records.length;
     const paginated = records.slice((page - 1) * limit, page * limit);
