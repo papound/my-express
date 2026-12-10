@@ -17,12 +17,12 @@ export async function GET() {
 
   try {
     const activeMode = await getDataMode();
-    const snapshot = getSnapshotStatus();
     const realtimeAvailable = isRealtimeAvailable();
     const [companies, activeCompanyId] = await Promise.all([
       listAvailableCompanies(activeMode),
       getActiveCompanyId(activeMode),
     ]);
+    const snapshot = getSnapshotStatus(activeCompanyId);
 
     return NextResponse.json({
       activeMode,

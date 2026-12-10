@@ -60,23 +60,95 @@ export function getSnapshotRootPath(): string | null {
   return path.resolve(raw);
 }
 
+const SNAPSHOT_MARKER_FILES = [
+  ".snapshot-meta.json",
+  ".snapshot_updated_at",
+  ".last_sync",
+];
+
+const SNAPSHOT_ACTIVITY_TABLES = new Set([
+  "ARTRN.DBF",
+  "OESO.DBF",
+  "STCRD.DBF",
+  "ARBIL.DBF",
+  "ARMAS.DBF",
+  "STMAS.DBF",
+]);
+
+function readMarkerTimestamp(snapRoot: string): string | null {
+  for (const name of SNAPSHOT_MARKER_FILES) {
+    const markerPath = path.join(snapRoot, name);
+    if (!fs.existsSync(markerPath)) continue;
+    try {
+      const raw = fs.readFileSync(markerPath, "utf8").trim();
+      if (raw) {
+        if (name.endsWith(".json")) {
+          const parsed = JSON.parse(raw) as Record<string, unknown>;
+          const candidate =
+            parsed.updatedAt ?? parsed.syncedAt ?? parsed.timestamp;
+          if (typeof candidate === "string") {
+            const d = new Date(candidate);
+            if (!Number.isNaN(d.getTime())) return d.toISOString();
+          }
+        } else {
+          const d = new Date(raw);
+          if (!Number.isNaN(d.getTime())) return d.toISOString();
+        }
+      }
+      const stat = fs.statSync(markerPath);
+      return stat.mtime.toISOString();
+    } catch {
+      // ignore invalid marker and try next
+    }
+  }
+  return null;
+}
+
 /**
  * Inspect whether snapshot root exists and return its latest modification timestamp.
+ * Prefers explicit snapshot marker files, then the latest mtime across active DBF tables and snapRoot.
  */
-export function getSnapshotStatus(): SnapshotStatus {
+export function getSnapshotStatus(companyId?: string): SnapshotStatus {
   const snapRoot = getSnapshotRootPath();
   if (!snapRoot || !fs.existsSync(snapRoot)) {
     return { available: false, updatedAt: null };
   }
 
   try {
-    const defaultId = getDefaultCompanyId();
-    const defaultIsInfo = findIsInfoPath(path.join(snapRoot, defaultId));
-    const statTarget = defaultIsInfo || snapRoot;
-    const stat = fs.statSync(statTarget);
+    const markerIso = readMarkerTimestamp(snapRoot);
+    if (markerIso) {
+      return { available: true, updatedAt: markerIso };
+    }
+
+    let latestMs = fs.statSync(snapRoot).mtimeMs;
+    const targetId =
+      companyId && isSafeFolderName(companyId)
+        ? companyId
+        : getDefaultCompanyId();
+    const companyDir = path.join(snapRoot, targetId);
+
+    if (fs.existsSync(companyDir)) {
+      latestMs = Math.max(latestMs, fs.statSync(companyDir).mtimeMs);
+      const entries = fs.readdirSync(companyDir);
+      let foundActivityTable = false;
+      for (const entry of entries) {
+        if (SNAPSHOT_ACTIVITY_TABLES.has(entry.toUpperCase())) {
+          foundActivityTable = true;
+          const mtimeMs = fs.statSync(path.join(companyDir, entry)).mtimeMs;
+          if (mtimeMs > latestMs) latestMs = mtimeMs;
+        }
+      }
+      if (!foundActivityTable) {
+        const fallbackIsInfo = findIsInfoPath(companyDir);
+        if (fallbackIsInfo) {
+          latestMs = Math.max(latestMs, fs.statSync(fallbackIsInfo).mtimeMs);
+        }
+      }
+    }
+
     return {
       available: true,
-      updatedAt: stat.mtime.toISOString(),
+      updatedAt: new Date(latestMs).toISOString(),
     };
   } catch {
     return { available: false, updatedAt: null };
