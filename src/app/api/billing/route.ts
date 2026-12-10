@@ -6,7 +6,9 @@ import {
   cleanSearchQuery,
   matchSearch,
 } from "@/lib/dbf/reader";
-import { requireAuth } from "@/lib/auth-guard";
+import { requireAuth, requireWriteAuth } from "@/lib/auth-guard";
+import { triggerExpressBillingWrite } from "@/lib/jenkins/express-write";
+import { validateBillingPayload } from "@/lib/validation";
 import { NextResponse } from "next/server";
 
 export async function GET(request: Request) {
@@ -98,6 +100,40 @@ export async function GET(request: Request) {
   } catch (err) {
     return NextResponse.json(
       { error: "ไม่สามารถโหลดใบวางบิล", detail: String(err) },
+      { status: 500 }
+    );
+  }
+}
+
+export async function POST(request: Request) {
+  const authResult = await requireWriteAuth();
+  if (!authResult.authorized) return authResult.response;
+
+  try {
+    const body = await request.json();
+    const validation = validateBillingPayload(body);
+    if (!validation.ok) {
+      return NextResponse.json(
+        { ok: false, error: validation.error },
+        { status: 400 }
+      );
+    }
+
+    const userid =
+      authResult.user.name || authResult.user.email || authResult.user.id || undefined;
+    const res = await triggerExpressBillingWrite(
+      {
+        action: "create",
+        ...validation.data,
+      },
+      userid
+    );
+    return NextResponse.json(res.data, {
+      status: res.ok ? 201 : res.status,
+    });
+  } catch (err) {
+    return NextResponse.json(
+      { ok: false, error: String(err) },
       { status: 500 }
     );
   }

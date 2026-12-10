@@ -1,5 +1,7 @@
 import { readAll, cleanStr, cleanNum, cleanDate } from "@/lib/dbf/reader";
-import { requireAuth } from "@/lib/auth-guard";
+import { requireAuth, requireWriteAuth } from "@/lib/auth-guard";
+import { triggerExpressBillingWrite } from "@/lib/jenkins/express-write";
+import { validateBillingPayload } from "@/lib/validation";
 import { NextResponse } from "next/server";
 
 export async function GET(
@@ -106,6 +108,99 @@ export async function GET(
     console.error("GET /api/billing/[bilnum] error:", err);
     return NextResponse.json(
       { error: "ไม่สามารถโหลดรายละเอียดใบวางบิลได้", detail: String(err) },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PATCH(
+  request: Request,
+  { params }: { params: Promise<{ bilnum: string }> }
+) {
+  const authResult = await requireWriteAuth();
+  if (!authResult.authorized) return authResult.response;
+
+  try {
+    const { bilnum } = await params;
+    const bilNum = decodeURIComponent(bilnum).trim();
+    if (!bilNum || bilNum.length > 30) {
+      return NextResponse.json(
+        { ok: false, error: "Invalid bilnum." },
+        { status: 400 }
+      );
+    }
+
+    const body = await request.json();
+    const action = body?.action === "cancel" ? "cancel" : "update";
+    const userid =
+      authResult.user.name || authResult.user.email || authResult.user.id || undefined;
+
+    if (action === "cancel") {
+      const res = await triggerExpressBillingWrite(
+        {
+          action: "cancel",
+          bilnum: bilNum,
+        },
+        userid
+      );
+      return NextResponse.json(res.data, { status: res.status });
+    }
+
+    const validation = validateBillingPayload(body);
+    if (!validation.ok) {
+      return NextResponse.json(
+        { ok: false, error: validation.error },
+        { status: 400 }
+      );
+    }
+
+    const res = await triggerExpressBillingWrite(
+      {
+        action: "update",
+        bilnum: bilNum,
+        ...validation.data,
+      },
+      userid
+    );
+    return NextResponse.json(res.data, { status: res.status });
+  } catch (err) {
+    return NextResponse.json(
+      { ok: false, error: String(err) },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(
+  _request: Request,
+  { params }: { params: Promise<{ bilnum: string }> }
+) {
+  const authResult = await requireWriteAuth();
+  if (!authResult.authorized) return authResult.response;
+
+  try {
+    const { bilnum } = await params;
+    const bilNum = decodeURIComponent(bilnum).trim();
+    if (!bilNum || bilNum.length > 30) {
+      return NextResponse.json(
+        { ok: false, error: "Invalid bilnum." },
+        { status: 400 }
+      );
+    }
+
+    const userid =
+      authResult.user.name || authResult.user.email || authResult.user.id || undefined;
+    const res = await triggerExpressBillingWrite(
+      {
+        action: "delete",
+        bilnum: bilNum,
+      },
+      userid
+    );
+    return NextResponse.json(res.data, { status: res.status });
+  } catch (err) {
+    return NextResponse.json(
+      { ok: false, error: String(err) },
       { status: 500 }
     );
   }

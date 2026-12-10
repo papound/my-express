@@ -9,11 +9,13 @@ export interface JenkinsWriteResult {
 }
 
 /**
- * Trigger the Jenkins `express-write-quotation` pipeline for the WriteTes sandbox
+ * Shared helper to trigger a Jenkins `express-write-*` pipeline for the WriteTes sandbox
  * and poll until completion, returning the parsed JSON result from the build log.
  */
-export async function triggerExpressQuotationWrite(
-  payload: Record<string, unknown>
+export async function triggerExpressWrite(
+  jobName: string,
+  payload: Record<string, unknown>,
+  userid?: string
 ): Promise<JenkinsWriteResult> {
   const activeMode = await getDataMode();
   if (activeMode !== "realtime") {
@@ -42,7 +44,6 @@ export async function triggerExpressQuotationWrite(
   const jenkinsUrl = (process.env.JENKINS_URL || "").replace(/\/+$/, "");
   const jenkinsUser = process.env.JENKINS_USER || "";
   const jenkinsToken = process.env.JENKINS_API_TOKEN || "";
-  const jenkinsJob = process.env.JENKINS_QT_JOB || "express-write-quotation";
 
   if (!jenkinsUrl || !jenkinsUser || !jenkinsToken) {
     return {
@@ -77,13 +78,17 @@ export async function triggerExpressQuotationWrite(
     // Crumb issuer may be disabled
   }
 
-  const fullPayload = { ...payload, company: ALLOWED_WRITE_COMPANY };
+  const fullPayload: Record<string, unknown> = {
+    ...payload,
+    ...(userid ? { userid } : {}),
+    company: ALLOWED_WRITE_COMPANY,
+  };
   const form = new URLSearchParams({
     PAYLOAD_JSON: JSON.stringify(fullPayload),
   });
 
   const triggerRes = await fetch(
-    `${jenkinsUrl}/job/${encodeURIComponent(jenkinsJob)}/buildWithParameters`,
+    `${jenkinsUrl}/job/${encodeURIComponent(jobName)}/buildWithParameters`,
     {
       method: "POST",
       headers: {
@@ -191,4 +196,60 @@ export async function triggerExpressQuotationWrite(
     status: 504,
     data: { ok: false, error: "Timed out waiting for Jenkins build completion." },
   };
+}
+
+/**
+ * Trigger the Jenkins `express-write-quotation` pipeline for the WriteTes sandbox.
+ */
+export async function triggerExpressQuotationWrite(
+  payload: Record<string, unknown>,
+  userid?: string
+): Promise<JenkinsWriteResult> {
+  return triggerExpressWrite(
+    process.env.JENKINS_QT_JOB || "express-write-quotation",
+    payload,
+    userid
+  );
+}
+
+/**
+ * Trigger the Jenkins `express-write-invoice` pipeline for the WriteTes sandbox.
+ */
+export async function triggerExpressInvoiceWrite(
+  payload: Record<string, unknown>,
+  userid?: string
+): Promise<JenkinsWriteResult> {
+  return triggerExpressWrite(
+    process.env.JENKINS_INV_JOB || "express-write-invoice",
+    payload,
+    userid
+  );
+}
+
+/**
+ * Trigger the Jenkins `express-write-billing` pipeline for the WriteTes sandbox.
+ */
+export async function triggerExpressBillingWrite(
+  payload: Record<string, unknown>,
+  userid?: string
+): Promise<JenkinsWriteResult> {
+  return triggerExpressWrite(
+    process.env.JENKINS_BIL_JOB || "express-write-billing",
+    payload,
+    userid
+  );
+}
+
+/**
+ * Trigger the Jenkins `express-write-receipt` pipeline for the WriteTes sandbox.
+ */
+export async function triggerExpressReceiptWrite(
+  payload: Record<string, unknown>,
+  userid?: string
+): Promise<JenkinsWriteResult> {
+  return triggerExpressWrite(
+    process.env.JENKINS_RCP_JOB || "express-write-receipt",
+    payload,
+    userid
+  );
 }
