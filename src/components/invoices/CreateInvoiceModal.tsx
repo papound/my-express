@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { X, Plus, Trash2, Search, Loader2, CheckCircle2, AlertCircle } from "lucide-react";
 
@@ -91,6 +91,9 @@ export function CreateInvoiceModal({ onClose, onCreated, initialData }: CreateIn
   const [sonum, setSonum] = useState(initialData?.sonum || "");
   const [soOptions, setSoOptions] = useState<QuotationOption[]>([]);
   const [showSoDropdown, setShowSoDropdown] = useState(false);
+  const [loadingSoItems, setLoadingSoItems] = useState(false);
+  const lastFetchedSonumRef = useRef(initialData?.sonum?.trim() || "");
+  const soFetchSeqRef = useRef(0);
   const [advnum, setAdvnum] = useState(initialData?.advnum || "");
   const [advOptions, setAdvOptions] = useState<DepositOption[]>([]);
   const [showAdvDropdown, setShowAdvDropdown] = useState(false);
@@ -168,6 +171,49 @@ export function CreateInvoiceModal({ onClose, onCreated, initialData }: CreateIn
     }, 250);
     return () => clearTimeout(t);
   }, [prodSearch]);
+
+  const findExactSoOption = (val: string) => {
+    const trimmed = val.trim().toLowerCase();
+    if (!trimmed) return undefined;
+    return soOptions.find((q) => q.SONUM.toLowerCase() === trimmed);
+  };
+
+  const fetchQuotationItems = async (targetSonum: string) => {
+    const trimmed = targetSonum.trim();
+    if (!trimmed) return;
+    const seq = ++soFetchSeqRef.current;
+    lastFetchedSonumRef.current = trimmed;
+    setLoadingSoItems(true);
+    try {
+      const res = await fetch(`/api/quotations/${encodeURIComponent(trimmed)}`);
+      if (!res.ok) return;
+      const json = await res.json();
+      if (seq !== soFetchSeqRef.current) return;
+      if (Array.isArray(json.items)) {
+        setItems(
+          json.items.map((it: {
+            STKCOD?: string;
+            STKDES?: string;
+            TQUCOD?: string;
+            ORDQTY?: number;
+            UNITPR?: number;
+          }) => ({
+            stkcod: String(it.STKCOD ?? ""),
+            stkdes: String(it.STKDES ?? ""),
+            tqucod: String(it.TQUCOD ?? ""),
+            ordqty: Number(it.ORDQTY) || 0,
+            unitpr: Number(it.UNITPR) || 0,
+          }))
+        );
+      }
+    } catch {
+      // ignore fetch errors
+    } finally {
+      if (seq === soFetchSeqRef.current) {
+        setLoadingSoItems(false);
+      }
+    }
+  };
 
   const addProduct = (p: ProductOption) => {
     setItems((prev) => [
@@ -485,23 +531,50 @@ export function CreateInvoiceModal({ onClose, onCreated, initialData }: CreateIn
                   placeholder={selectedCus ? "ค้นหา/เลือกใบเสนอราคา..." : "เลือกลูกค้าก่อน (ไม่บังคับ)"}
                   value={sonum}
                   onFocus={() => setShowSoDropdown(true)}
-                  onBlur={() => setTimeout(() => setShowSoDropdown(false), 180)}
+                  onBlur={() => {
+                    setTimeout(() => setShowSoDropdown(false), 180);
+                    const exactMatch = findExactSoOption(sonum);
+                    if (exactMatch && lastFetchedSonumRef.current !== exactMatch.SONUM) {
+                      setSonum(exactMatch.SONUM);
+                      fetchQuotationItems(exactMatch.SONUM);
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      const exactMatch = findExactSoOption(sonum);
+                      if (exactMatch) {
+                        e.preventDefault();
+                        setSonum(exactMatch.SONUM);
+                        setShowSoDropdown(false);
+                        if (lastFetchedSonumRef.current !== exactMatch.SONUM) {
+                          fetchQuotationItems(exactMatch.SONUM);
+                        }
+                      }
+                    }
+                  }}
                   onChange={(e) => {
-                    setSonum(e.target.value);
+                    const val = e.target.value;
+                    setSonum(val);
+                    if (!val.trim()) lastFetchedSonumRef.current = "";
                     setShowSoDropdown(true);
                   }}
                   className="w-full pl-8 pr-7 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                 />
-                {sonum && (
+                {loadingSoItems ? (
+                  <Loader2 size={13} className="absolute right-2 top-1/2 -translate-y-1/2 text-blue-500 animate-spin" />
+                ) : sonum ? (
                   <button
                     type="button"
-                    onClick={() => setSonum("")}
+                    onClick={() => {
+                      setSonum("");
+                      lastFetchedSonumRef.current = "";
+                    }}
                     className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
                     title="ล้าง"
                   >
                     <X size={13} />
                   </button>
-                )}
+                ) : null}
               </div>
               {showSoDropdown && selectedCus && (
                 <div className="absolute z-20 left-0 right-0 mt-1 max-h-44 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-lg divide-y divide-slate-100">
@@ -523,6 +596,7 @@ export function CreateInvoiceModal({ onClose, onCreated, initialData }: CreateIn
                         onClick={() => {
                           setSonum(q.SONUM);
                           setShowSoDropdown(false);
+                          fetchQuotationItems(q.SONUM);
                         }}
                         className="w-full text-left px-3 py-2 text-xs hover:bg-blue-50 transition flex items-center justify-between gap-2"
                       >
