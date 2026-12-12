@@ -28,6 +28,7 @@ import {
 } from "@/components/invoices/CreateInvoiceModal";
 import { BillingDetailModal } from "@/components/billing/BillingDetailModal";
 import { Pagination } from "@/components/common/Pagination";
+import { isWriteAllowedCompany } from "@/lib/write-companies";
 
 interface Invoice {
   RECTYP: string;
@@ -193,13 +194,13 @@ export default function InvoicesPage() {
             </p>
           </div>
           <div className="flex items-center gap-2 self-start sm:self-auto">
-            {activeMode === "realtime" && activeCompanyId === "WriteTes" && (
+            {activeMode === "realtime" && isWriteAllowedCompany(activeCompanyId) && (
               <button
                 onClick={() => setShowCreateModal(true)}
                 className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-sm transition"
               >
                 <Plus size={14} />
-                สร้างบิล (WriteTes)
+                สร้างบิล ({activeCompanyId})
               </button>
             )}
             <button
@@ -605,7 +606,7 @@ export default function InvoicesPage() {
           }}
         />
 
-        {/* Create / Edit Invoice Modal (WriteTes Sandbox only) */}
+        {/* Create / Edit Invoice Modal */}
         {showCreateModal && (
           <CreateInvoiceModal
             initialData={editingInvoice}

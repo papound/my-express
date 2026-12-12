@@ -9,6 +9,7 @@ import { Pagination } from "@/components/common/Pagination";
 import { QuotationDetailModal } from "@/components/quotations/QuotationDetailModal";
 import { CreateQuotationModal, type QuotationFormInitialData } from "@/components/quotations/CreateQuotationModal";
 import { InvoiceDetailModal } from "@/components/invoices/InvoiceDetailModal";
+import { isWriteAllowedCompany } from "@/lib/write-companies";
 
 interface LinkedInvoiceBrief {
   DOCNUM: string;
@@ -134,13 +135,13 @@ export default function QuotationsPage() {
             </p>
           </div>
           <div className="flex items-center gap-2 self-start sm:self-auto">
-            {activeMode === "realtime" && activeCompanyId === "WriteTes" && (
+            {activeMode === "realtime" && isWriteAllowedCompany(activeCompanyId) && (
               <button
                 onClick={() => setShowCreateModal(true)}
                 className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-sm transition"
               >
                 <Plus size={14} />
-                สร้างใบเสนอราคา (WriteTes)
+                สร้างใบเสนอราคา ({activeCompanyId})
               </button>
             )}
             <button
@@ -449,7 +450,7 @@ export default function QuotationsPage() {
         onClose={() => setPopupInvoiceDocnum(null)}
       />
 
-      {/* Create / Edit Quotation Modal (WriteTes Sandbox only) */}
+      {/* Create / Edit Quotation Modal */}
       {showCreateModal && (
         <CreateQuotationModal
           initialData={editingQuotation}

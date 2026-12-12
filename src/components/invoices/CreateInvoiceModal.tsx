@@ -319,8 +319,8 @@ export function CreateInvoiceModal({ onClose, onCreated, initialData }: CreateIn
           <div>
             <h3 className="text-base font-bold text-slate-900">
               {isEdit
-                ? `แก้ไขเอกสาร ${initialData!.docnum} (Sandbox: WriteTes)`
-                : "สร้างบิล / ใบกำกับภาษีใหม่ (Sandbox: WriteTes)"}
+                ? `แก้ไขเอกสาร ${initialData!.docnum} (Express)`
+                : "สร้างบิล / ใบกำกับภาษีใหม่ (Express)"}
             </h3>
             <p className="text-xs text-slate-500">
               ส่งผ่าน Jenkins (CT 121 → CT 114) → WIN-SERVER VFPOLEDB
@@ -347,7 +347,7 @@ export function CreateInvoiceModal({ onClose, onCreated, initialData }: CreateIn
               <div className="flex items-center gap-2">
                 <CheckCircle2 size={16} className="shrink-0" />
                 <span>
-                  {isEdit ? "บันทึกการแก้ไข" : "สร้างเอกสาร"} <strong>{createdDocnum}</strong> ลง WriteTes สำเร็จแล้ว!
+                  {isEdit ? "บันทึกการแก้ไข" : "สร้างเอกสาร"} <strong>{createdDocnum}</strong> ลง Express สำเร็จแล้ว!
                 </span>
               </div>
               <button
@@ -845,8 +845,8 @@ export function CreateInvoiceModal({ onClose, onCreated, initialData }: CreateIn
               {submitting
                 ? "กำลังส่งเข้า Jenkins → Express..."
                 : isEdit
-                ? "บันทึกการแก้ไขลง WriteTes"
-                : "บันทึกเอกสารลง WriteTes"}
+                ? "บันทึกการแก้ไขลง Express"
+                : "บันทึกเอกสารลง Express"}
             </button>
           </div>
         </form>

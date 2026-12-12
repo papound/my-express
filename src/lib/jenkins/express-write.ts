@@ -1,6 +1,10 @@
 import { getActiveCompanyId, getDataMode } from "@/lib/dbf/company-context";
+import {
+  ALLOWED_WRITE_COMPANIES,
+  isWriteAllowedCompany,
+} from "@/lib/write-companies";
 
-export const ALLOWED_WRITE_COMPANY = "WriteTes";
+export { ALLOWED_WRITE_COMPANIES, isWriteAllowedCompany };
 
 export interface JenkinsWriteResult {
   ok: boolean;
@@ -9,7 +13,7 @@ export interface JenkinsWriteResult {
 }
 
 /**
- * Shared helper to trigger a Jenkins `express-write-*` pipeline for the WriteTes sandbox
+ * Shared helper to trigger a Jenkins `express-write-*` pipeline for the active Express company
  * and poll until completion, returning the parsed JSON result from the build log.
  */
 export async function triggerExpressWrite(
@@ -30,13 +34,13 @@ export async function triggerExpressWrite(
   }
 
   const activeCompany = await getActiveCompanyId(activeMode);
-  if (activeCompany !== ALLOWED_WRITE_COMPANY) {
+  if (!isWriteAllowedCompany(activeCompany)) {
     return {
       ok: false,
       status: 403,
       data: {
         ok: false,
-        error: `Write mode is restricted to '${ALLOWED_WRITE_COMPANY}' sandbox (active: '${activeCompany}').`,
+        error: `Write operations are only allowed for companies: ${ALLOWED_WRITE_COMPANIES.join(", ")} (active: ${activeCompany}).`,
       },
     };
   }
@@ -81,7 +85,7 @@ export async function triggerExpressWrite(
   const fullPayload: Record<string, unknown> = {
     ...payload,
     ...(userid ? { userid } : {}),
-    company: ALLOWED_WRITE_COMPANY,
+    company: activeCompany,
   };
   const form = new URLSearchParams({
     PAYLOAD_JSON: JSON.stringify(fullPayload),
@@ -199,7 +203,7 @@ export async function triggerExpressWrite(
 }
 
 /**
- * Trigger the Jenkins `express-write-quotation` pipeline for the WriteTes sandbox.
+ * Trigger the Jenkins `express-write-quotation` pipeline for the active Express company.
  */
 export async function triggerExpressQuotationWrite(
   payload: Record<string, unknown>,
@@ -213,7 +217,7 @@ export async function triggerExpressQuotationWrite(
 }
 
 /**
- * Trigger the Jenkins `express-write-invoice` pipeline for the WriteTes sandbox.
+ * Trigger the Jenkins `express-write-invoice` pipeline for the active Express company.
  */
 export async function triggerExpressInvoiceWrite(
   payload: Record<string, unknown>,
@@ -227,7 +231,7 @@ export async function triggerExpressInvoiceWrite(
 }
 
 /**
- * Trigger the Jenkins `express-write-billing` pipeline for the WriteTes sandbox.
+ * Trigger the Jenkins `express-write-billing` pipeline for the active Express company.
  */
 export async function triggerExpressBillingWrite(
   payload: Record<string, unknown>,
@@ -241,7 +245,7 @@ export async function triggerExpressBillingWrite(
 }
 
 /**
- * Trigger the Jenkins `express-write-receipt` pipeline for the WriteTes sandbox.
+ * Trigger the Jenkins `express-write-receipt` pipeline for the active Express company.
  */
 export async function triggerExpressReceiptWrite(
   payload: Record<string, unknown>,
