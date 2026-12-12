@@ -11,6 +11,7 @@ import {
 } from "@/components/quotations/QuotationSheet";
 import type { QuotationFormInitialData } from "@/components/quotations/CreateQuotationModal";
 import { InvoiceDetailModal } from "@/components/invoices/InvoiceDetailModal";
+import { isWriteAllowedCompany } from "@/lib/write-companies";
 
 const STATUS_CONFIG: Record<string, { label: string; badgeClass: string }> = {
   N: {
@@ -134,7 +135,7 @@ export function QuotationDetailModal({
   };
 
   const canWrite =
-    activeCompanyId === "WriteTes" &&
+    isWriteAllowedCompany(activeCompanyId) &&
     Boolean(data?.quotation) &&
     (data?.invoices?.length ?? 0) === 0;
   const docstat = data?.quotation?.DOCSTAT || "";
@@ -163,8 +164,8 @@ export function QuotationDetailModal({
     const targetSonum = data.quotation.SONUM;
     const confirmMsg =
       action === "cancel"
-        ? `ยืนยันยกเลิกใบเสนอราคา ${targetSonum} (DOCSTAT = C) ใน WriteTes?`
-        : `ยืนยันลบใบเสนอราคา ${targetSonum} ออกจาก WriteTes?`;
+        ? `ยืนยันยกเลิกใบเสนอราคา ${targetSonum} (DOCSTAT = C) ใน ${activeCompanyId || "Express"}?`
+        : `ยืนยันลบใบเสนอราคา ${targetSonum} ออกจาก ${activeCompanyId || "Express"}?`;
     if (!window.confirm(confirmMsg)) return;
 
     setMutating(action);
@@ -288,7 +289,7 @@ export function QuotationDetailModal({
                 onClick={handleEditClick}
                 disabled={mutating !== null}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-800 hover:bg-amber-100 transition shadow-sm cursor-pointer disabled:opacity-50"
-                title="แก้ไขใบเสนอราคา (WriteTes)"
+                title={`แก้ไขใบเสนอราคา (${activeCompanyId || "Express"})`}
               >
                 <Pencil size={13} />
                 <span>แก้ไข</span>
@@ -314,7 +315,7 @@ export function QuotationDetailModal({
                 onClick={() => handleCancelOrDelete("delete")}
                 disabled={mutating !== null}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700 hover:bg-rose-100 transition shadow-sm cursor-pointer disabled:opacity-50"
-                title="ลบใบเสนอราคา (WriteTes)"
+                title={`ลบใบเสนอราคา (${activeCompanyId || "Express"})`}
               >
                 {mutating === "delete" ? <RefreshCw size={13} className="animate-spin" /> : <Trash2 size={13} />}
                 <span>ลบ</span>

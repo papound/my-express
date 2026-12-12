@@ -185,8 +185,8 @@ export function CreateQuotationModal({ onClose, onCreated, initialData }: Create
           <div>
             <h3 className="text-base font-bold text-slate-900">
               {isEdit
-                ? `แก้ไขใบเสนอราคา ${initialData!.sonum} (Sandbox: WriteTes)`
-                : "สร้างใบเสนอราคาใหม่ (Sandbox: WriteTes)"}
+                ? `แก้ไขใบเสนอราคา ${initialData!.sonum} (Express)`
+                : "สร้างใบเสนอราคาใหม่ (Express)"}
             </h3>
             <p className="text-xs text-slate-500">
               ส่งผ่าน Jenkins (CT 121 → CT 114) → WIN-SERVER VFPOLEDB
@@ -213,7 +213,7 @@ export function CreateQuotationModal({ onClose, onCreated, initialData }: Create
               <div className="flex items-center gap-2">
                 <CheckCircle2 size={16} className="shrink-0" />
                 <span>
-                  {isEdit ? "บันทึกการแก้ไข" : "สร้างใบเสนอราคา"} <strong>{createdSonum}</strong> ลง WriteTes สำเร็จแล้ว!
+                  {isEdit ? "บันทึกการแก้ไข" : "สร้างใบเสนอราคา"} <strong>{createdSonum}</strong> ลง Express สำเร็จแล้ว!
                 </span>
               </div>
               <button
@@ -437,8 +437,8 @@ export function CreateQuotationModal({ onClose, onCreated, initialData }: Create
               {submitting
                 ? "กำลังส่งเข้า Jenkins → Express..."
                 : isEdit
-                ? "บันทึกการแก้ไขลง WriteTes"
-                : "บันทึกใบเสนอราคาลง WriteTes"}
+                ? "บันทึกการแก้ไขลง Express"
+                : "บันทึกใบเสนอราคาลง Express"}
             </button>
           </div>
         </form>

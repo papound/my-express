@@ -31,6 +31,7 @@ import {
   type ReceiptData,
 } from "@/components/receipts/ReceiptSheet";
 import { BillingDetailModal } from "@/components/billing/BillingDetailModal";
+import { isWriteAllowedCompany } from "@/lib/write-companies";
 
 export function InvoiceDetailModal({
   docnum,
@@ -136,7 +137,7 @@ export function InvoiceDetailModal({
   const docstat = data?.invoice?.DOCSTAT || "";
   const canEditType = rawRectyp === "0" || rawRectyp === "1" || rawRectyp === "3";
   const canWrite =
-    activeCompanyId === "WriteTes" &&
+    isWriteAllowedCompany(activeCompanyId) &&
     Boolean(data?.invoice) &&
     canEditType &&
     docstat !== "C" &&
@@ -174,7 +175,7 @@ export function InvoiceDetailModal({
   const handleCancelInvoice = async () => {
     if (!data?.invoice?.DOCNUM) return;
     const targetDocnum = data.invoice.DOCNUM;
-    if (!window.confirm(`ยืนยันยกเลิกเอกสาร ${targetDocnum} (DOCSTAT = C) ใน WriteTes?`)) {
+    if (!window.confirm(`ยืนยันยกเลิกเอกสาร ${targetDocnum} (DOCSTAT = C) ใน ${activeCompanyId || "Express"}?`)) {
       return;
     }
     setMutating("cancel");
@@ -291,7 +292,7 @@ export function InvoiceDetailModal({
                 onClick={handleEditClick}
                 disabled={mutating !== null}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-800 hover:bg-amber-100 transition shadow-sm cursor-pointer disabled:opacity-50"
-                title="แก้ไขเอกสาร (WriteTes)"
+                title={`แก้ไขเอกสาร (${activeCompanyId || "Express"})`}
               >
                 <Pencil size={13} />
                 <span>แก้ไข</span>
