@@ -144,6 +144,12 @@ export function InvoiceDetailModal({
     docstat !== "P" &&
     docstat !== "R" &&
     docstat !== "F";
+  const canCancelReceipt =
+    isWriteAllowedCompany(activeCompanyId) &&
+    Boolean(data?.invoice) &&
+    rawRectyp === "9" &&
+    docstat !== "C";
+  const canCancel = canWrite || canCancelReceipt;
 
   const handleEditClick = () => {
     if (!data?.invoice || !onEdit || !canEditType) return;
@@ -181,11 +187,21 @@ export function InvoiceDetailModal({
     setMutating("cancel");
     setError("");
     try {
-      const res = await fetch(`/api/invoices/${encodeURIComponent(targetDocnum)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "cancel" }),
-      });
+      const isRe = rawRectyp === "9";
+      const res = await fetch(
+        isRe
+          ? "/api/receipts"
+          : `/api/invoices/${encodeURIComponent(targetDocnum)}`,
+        {
+          method: isRe ? "POST" : "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(
+            isRe
+              ? { action: "cancel", rcpnum: targetDocnum }
+              : { action: "cancel" }
+          ),
+        }
+      );
       const json = await res.json();
       if (!res.ok || !json.ok) {
         setError(json.error || "ไม่สามารถยกเลิกเอกสารได้");
@@ -299,7 +315,7 @@ export function InvoiceDetailModal({
               </button>
             )}
 
-            {canWrite && (
+            {canCancel && (
               <button
                 type="button"
                 onClick={handleCancelInvoice}

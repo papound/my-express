@@ -153,7 +153,7 @@ export function validateQuotationPayload(
 }
 
 export interface ValidatedInvoicePayload {
-  rectyp: "0" | "1" | "3";
+  rectyp: "0" | "1" | "3" | "5";
   cuscod: string;
   docdat?: string;
   youref: string;
@@ -258,13 +258,13 @@ export function validateInvoicePayload(
 
   const record = body as Record<string, unknown>;
   const rawRectyp = String(record.rectyp ?? "").trim();
-  if (rawRectyp !== "0" && rawRectyp !== "1" && rawRectyp !== "3") {
+  if (rawRectyp !== "0" && rawRectyp !== "1" && rawRectyp !== "3" && rawRectyp !== "5") {
     return {
       ok: false,
-      error: "rectyp must be '0' (Deposit), '1' (Cash Sale), or '3' (Credit Sale).",
+      error: "rectyp must be '0' (Deposit), '1' (Cash Sale), '3' (Credit Sale), or '5' (Sales Return).",
     };
   }
-  const rectyp = rawRectyp as "0" | "1" | "3";
+  const rectyp = rawRectyp as "0" | "1" | "3" | "5";
 
   const cuscod = typeof record.cuscod === "string" ? record.cuscod.trim() : "";
   if (!cuscod || cuscod.length > 30) {
