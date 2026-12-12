@@ -1,12 +1,17 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { Search, RefreshCw, Printer, Calendar, CreditCard, Eye, Download, X } from "lucide-react";
+import { Search, RefreshCw, Printer, Calendar, Eye, Download, X, Plus } from "lucide-react";
 import Link from "next/link";
 import { AppShell } from "@/components/layout/AppShell";
 import { printPdf, downloadPdf } from "@/lib/pdf/client";
 import { Pagination } from "@/components/common/Pagination";
 import { BillingDetailModal } from "@/components/billing/BillingDetailModal";
+import {
+  CreateBillingModal,
+  type BillingFormInitialData,
+} from "@/components/billing/CreateBillingModal";
+import { isWriteAllowedCompany } from "@/lib/write-companies";
 
 interface Billing {
   BILNUM: string;
@@ -66,6 +71,22 @@ export default function BillingPage() {
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
   const [popupBilnum, setPopupBilnum] = useState<string | null>(null);
+  const [activeCompanyId, setActiveCompanyId] = useState<string>("");
+  const [activeMode, setActiveMode] = useState<"realtime" | "snapshot">("realtime");
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [editingBilling, setEditingBilling] = useState<BillingFormInitialData | null>(null);
+
+  useEffect(() => {
+    fetch("/api/companies")
+      .then((r) => r.json())
+      .then((j) => {
+        setActiveCompanyId(j.activeCompanyId || "");
+        if (j.activeMode === "snapshot" || j.activeMode === "realtime") {
+          setActiveMode(j.activeMode);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -105,13 +126,24 @@ export default function BillingPage() {
               พบข้อมูลทั้งหมด <strong className="text-slate-800">{total}</strong> ฉบับจาก ARBIL.DBF
             </p>
           </div>
-          <button
-            onClick={fetchData}
-            className="inline-flex items-center justify-center gap-2 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200/80 hover:bg-slate-50 rounded-xl shadow-sm transition self-start sm:self-auto"
-          >
-            <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
-            รีเฟรชข้อมูล
-          </button>
+          <div className="flex items-center gap-2 self-start sm:self-auto">
+            {activeMode === "realtime" && isWriteAllowedCompany(activeCompanyId) && (
+              <button
+                onClick={() => setShowCreateModal(true)}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-sm transition"
+              >
+                <Plus size={14} />
+                สร้างใบวางบิล ({activeCompanyId})
+              </button>
+            )}
+            <button
+              onClick={fetchData}
+              className="inline-flex items-center justify-center gap-2 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200/80 hover:bg-slate-50 rounded-xl shadow-sm transition"
+            >
+              <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
+              รีเฟรชข้อมูล
+            </button>
+          </div>
         </div>
 
         {/* Filter and Search */}
@@ -376,7 +408,28 @@ export default function BillingPage() {
       <BillingDetailModal
         bilnum={popupBilnum}
         onClose={() => setPopupBilnum(null)}
+        activeCompanyId={activeMode === "realtime" ? activeCompanyId : ""}
+        onMutated={fetchData}
+        onEdit={(initial) => {
+          setPopupBilnum(null);
+          setEditingBilling(initial);
+          setShowCreateModal(true);
+        }}
       />
+
+      {/* Create / Edit Billing Modal */}
+      {showCreateModal && (
+        <CreateBillingModal
+          initialData={editingBilling}
+          onClose={() => {
+            setShowCreateModal(false);
+            setEditingBilling(null);
+          }}
+          onCreated={() => {
+            fetchData();
+          }}
+        />
+      )}
     </div>
   </AppShell>
 );
