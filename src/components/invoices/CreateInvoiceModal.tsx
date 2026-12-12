@@ -746,69 +746,129 @@ export function CreateInvoiceModal({ onClose, onCreated, initialData }: CreateIn
             )}
           </div>
 
-          {/* Items Table */}
+          {/* Items Table / Mobile Cards */}
           {items.length > 0 && (
             <div className="border border-slate-200 rounded-xl overflow-hidden">
-              <table className="w-full text-xs">
-                <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
-                  <tr>
-                    <th className="text-left px-3 py-2">สินค้า</th>
-                    <th className="text-right px-2 py-2 w-20">จำนวน</th>
-                    <th className="text-right px-2 py-2 w-24">ราคา/หน่วย</th>
-                    <th className="text-right px-3 py-2 w-24">รวม</th>
-                    <th className="w-8"></th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {items.map((it, idx) => (
-                    <tr key={`${it.stkcod}-${idx}`}>
-                      <td className="px-3 py-2">
-                        <div className="font-semibold text-slate-900">{it.stkcod}</div>
-                        <input
-                          type="text"
-                          value={it.stkdes}
-                          maxLength={200}
-                          onChange={(e) => updateItem(idx, { stkdes: e.target.value })}
-                          placeholder="รายละเอียดสินค้า"
-                          className="w-full mt-1 px-2 py-1 text-[11px] text-slate-700 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
-                        />
-                      </td>
-                      <td className="px-2 py-2">
+              {/* Mobile stacked cards */}
+              <div className="sm:hidden divide-y divide-slate-100">
+                {items.map((it, idx) => (
+                  <div key={`${it.stkcod}-${idx}`} className="p-3 space-y-2.5 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-slate-900">{it.stkcod}</span>
+                      <button
+                        type="button"
+                        onClick={() => removeItem(idx)}
+                        className="p-1 text-slate-400 hover:text-rose-600"
+                        aria-label="ลบรายการ"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                    <input
+                      type="text"
+                      value={it.stkdes}
+                      maxLength={200}
+                      onChange={(e) => updateItem(idx, { stkdes: e.target.value })}
+                      placeholder="รายละเอียดสินค้า"
+                      className="w-full px-2.5 py-2 text-xs text-slate-700 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                    />
+                    <div className="grid grid-cols-3 gap-2 items-end">
+                      <div>
+                        <label className="block text-[11px] text-slate-500 mb-1">จำนวน</label>
                         <input
                           type="number"
                           min={1}
                           step="1"
                           value={it.ordqty}
                           onChange={(e) => updateItem(idx, { ordqty: Math.max(1, Number(e.target.value) || 1) })}
-                          className="w-full text-right px-2 py-1 border border-slate-200 rounded-lg"
+                          className="w-full text-right px-2 py-1.5 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                         />
-                      </td>
-                      <td className="px-2 py-2">
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-slate-500 mb-1">ราคา/หน่วย</label>
                         <input
                           type="number"
                           min={0}
                           step="0.01"
                           value={it.unitpr}
                           onChange={(e) => updateItem(idx, { unitpr: Math.max(0, Number(e.target.value) || 0) })}
-                          className="w-full text-right px-2 py-1 border border-slate-200 rounded-lg"
+                          className="w-full text-right px-2 py-1.5 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                         />
-                      </td>
-                      <td className="px-3 py-2 text-right font-semibold text-slate-800">
-                        {(it.ordqty * it.unitpr).toLocaleString("th-TH", { minimumFractionDigits: 2 })}
-                      </td>
-                      <td className="px-1 py-2 text-center">
-                        <button
-                          type="button"
-                          onClick={() => removeItem(idx)}
-                          className="p-1 text-slate-400 hover:text-rose-600"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </td>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-[11px] text-slate-500 mb-1">รวม</div>
+                        <div className="py-1.5 font-semibold text-slate-800">
+                          {(it.ordqty * it.unitpr).toLocaleString("th-TH", { minimumFractionDigits: 2 })}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop table */}
+              <div className="hidden sm:block overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                    <tr>
+                      <th className="text-left px-3 py-2">สินค้า</th>
+                      <th className="text-right px-2 py-2 w-20">จำนวน</th>
+                      <th className="text-right px-2 py-2 w-24">ราคา/หน่วย</th>
+                      <th className="text-right px-3 py-2 w-24">รวม</th>
+                      <th className="w-8"></th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {items.map((it, idx) => (
+                      <tr key={`${it.stkcod}-${idx}`}>
+                        <td className="px-3 py-2">
+                          <div className="font-semibold text-slate-900">{it.stkcod}</div>
+                          <input
+                            type="text"
+                            value={it.stkdes}
+                            maxLength={200}
+                            onChange={(e) => updateItem(idx, { stkdes: e.target.value })}
+                            placeholder="รายละเอียดสินค้า"
+                            className="w-full mt-1 px-2.5 py-1.5 text-xs min-w-[220px] text-slate-700 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                          />
+                        </td>
+                        <td className="px-2 py-2">
+                          <input
+                            type="number"
+                            min={1}
+                            step="1"
+                            value={it.ordqty}
+                            onChange={(e) => updateItem(idx, { ordqty: Math.max(1, Number(e.target.value) || 1) })}
+                            className="w-full text-right px-2 py-1 border border-slate-200 rounded-lg"
+                          />
+                        </td>
+                        <td className="px-2 py-2">
+                          <input
+                            type="number"
+                            min={0}
+                            step="0.01"
+                            value={it.unitpr}
+                            onChange={(e) => updateItem(idx, { unitpr: Math.max(0, Number(e.target.value) || 0) })}
+                            className="w-full text-right px-2 py-1 border border-slate-200 rounded-lg"
+                          />
+                        </td>
+                        <td className="px-3 py-2 text-right font-semibold text-slate-800">
+                          {(it.ordqty * it.unitpr).toLocaleString("th-TH", { minimumFractionDigits: 2 })}
+                        </td>
+                        <td className="px-1 py-2 text-center">
+                          <button
+                            type="button"
+                            onClick={() => removeItem(idx)}
+                            className="p-1 text-slate-400 hover:text-rose-600"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
 
