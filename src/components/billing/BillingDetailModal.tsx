@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { X, Printer, RefreshCw, Layers, ArrowLeft, Download, PenTool } from "lucide-react";
+import { X, Printer, RefreshCw, Layers, Download, PenTool, Pencil, Ban, Trash2 } from "lucide-react";
 import { printPdf, downloadPdf } from "@/lib/pdf/client";
 import { SignaturePadModal } from "@/components/signatures/SignaturePadModal";
 import {
@@ -10,20 +10,29 @@ import {
   BILLING_PAGES_CONFIG,
   type BillingData,
 } from "@/components/billing/BillingSheet";
+import type { BillingFormInitialData } from "@/components/billing/CreateBillingModal";
 import { InvoiceDetailModal } from "@/components/invoices/InvoiceDetailModal";
+import { isWriteAllowedCompany } from "@/lib/write-companies";
 
 export function BillingDetailModal({
   bilnum,
   onClose,
   onViewInvoice,
+  activeCompanyId,
+  onMutated,
+  onEdit,
 }: {
   bilnum: string | null;
   onClose: () => void;
   onViewInvoice?: (docnum: string) => void;
+  activeCompanyId?: string;
+  onMutated?: () => void;
+  onEdit?: (initial: BillingFormInitialData) => void;
 }) {
   const [data, setData] = useState<BillingData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [mutating, setMutating] = useState<"cancel" | "delete" | null>(null);
   const [activeTab, setActiveTab] = useState<"all" | number>(1);
   const [popupDocnum, setPopupDocnum] = useState<string | null>(null);
   const [showSignatureModal, setShowSignatureModal] = useState(false);
@@ -92,6 +101,64 @@ export function BillingDetailModal({
     }
   };
 
+  const canWrite =
+    isWriteAllowedCompany(activeCompanyId) &&
+    Boolean(data?.billing) &&
+    data?.billing?.DOCSTAT !== "C";
+
+  const handleEditClick = () => {
+    if (!data?.billing || !onEdit) return;
+    const rawBildat = data.billing.BILDAT
+      ? String(data.billing.BILDAT).slice(0, 10)
+      : new Date().toISOString().slice(0, 10);
+    const rawAppdat = data.billing.APPDAT
+      ? String(data.billing.APPDAT).slice(0, 10)
+      : "";
+    onEdit({
+      bilnum: data.billing.BILNUM,
+      cuscod: data.billing.CUSCOD,
+      cusnam: data.customer?.CUSNAM || data.billing.CUSCOD,
+      bildat: rawBildat,
+      appdat: rawAppdat,
+      paycond: data.billing.PAYCOND || "",
+      remark: data.billing.REMARK || "",
+      docnums: (data.invoices || []).map((inv) => inv.DOCNUM),
+    });
+  };
+
+  const handleCancelOrDelete = async (action: "cancel" | "delete") => {
+    if (!data?.billing?.BILNUM) return;
+    const targetBilnum = data.billing.BILNUM;
+    const confirmMsg =
+      action === "cancel"
+        ? `ยืนยันยกเลิกใบวางบิล ${targetBilnum} (DOCSTAT = C) ใน ${activeCompanyId || "Express"}?`
+        : `ยืนยันลบใบวางบิล ${targetBilnum} ออกจาก ${activeCompanyId || "Express"}?`;
+    if (!window.confirm(confirmMsg)) return;
+
+    setMutating(action);
+    setError("");
+    try {
+      const res = await fetch(`/api/billing/${encodeURIComponent(targetBilnum)}`, {
+        method: action === "cancel" ? "PATCH" : "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: action === "cancel" ? JSON.stringify({ action: "cancel" }) : undefined,
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        setError(
+          json.error || `ไม่สามารถ${action === "cancel" ? "ยกเลิก" : "ลบ"}ใบวางบิลได้`
+        );
+        return;
+      }
+      onMutated?.();
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "เกิดข้อผิดพลาด");
+    } finally {
+      setMutating(null);
+    }
+  };
+
   return createPortal(
     <div className="fixed inset-0 z-[60] overflow-y-auto">
       {/* Backdrop */}
@@ -114,7 +181,7 @@ export function BillingDetailModal({
             </span>
           </div>
 
-          <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
+          <div className="flex flex-wrap items-center gap-2 self-end sm:self-auto shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -157,6 +224,53 @@ export function BillingDetailModal({
               <PenTool size={14} className="text-indigo-600" />
               <span>ลายเซ็น</span>
             </button>
+
+            {canWrite && onEdit && (
+              <button
+                type="button"
+                onClick={handleEditClick}
+                disabled={mutating !== null}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-800 hover:bg-amber-100 transition shadow-sm cursor-pointer disabled:opacity-50"
+                title={`แก้ไขใบวางบิล (${activeCompanyId || "Express"})`}
+              >
+                <Pencil size={13} />
+                <span>แก้ไข</span>
+              </button>
+            )}
+
+            {canWrite && (
+              <button
+                type="button"
+                onClick={() => handleCancelOrDelete("cancel")}
+                disabled={mutating !== null}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-orange-50 border border-orange-200 text-xs font-semibold text-orange-700 hover:bg-orange-100 transition shadow-sm cursor-pointer disabled:opacity-50"
+                title="ยกเลิกใบวางบิล (DOCSTAT=C)"
+              >
+                {mutating === "cancel" ? (
+                  <RefreshCw size={13} className="animate-spin" />
+                ) : (
+                  <Ban size={13} />
+                )}
+                <span>ยกเลิก</span>
+              </button>
+            )}
+
+            {canWrite && (
+              <button
+                type="button"
+                onClick={() => handleCancelOrDelete("delete")}
+                disabled={mutating !== null}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700 hover:bg-rose-100 transition shadow-sm cursor-pointer disabled:opacity-50"
+                title={`ลบใบวางบิล (${activeCompanyId || "Express"})`}
+              >
+                {mutating === "delete" ? (
+                  <RefreshCw size={13} className="animate-spin" />
+                ) : (
+                  <Trash2 size={13} />
+                )}
+                <span>ลบ</span>
+              </button>
+            )}
 
             <button
               type="button"
