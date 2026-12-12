@@ -764,7 +764,14 @@ export function CreateInvoiceModal({ onClose, onCreated, initialData }: CreateIn
                     <tr key={`${it.stkcod}-${idx}`}>
                       <td className="px-3 py-2">
                         <div className="font-semibold text-slate-900">{it.stkcod}</div>
-                        <div className="text-[11px] text-slate-500 truncate max-w-[220px]">{it.stkdes}</div>
+                        <input
+                          type="text"
+                          value={it.stkdes}
+                          maxLength={200}
+                          onChange={(e) => updateItem(idx, { stkdes: e.target.value })}
+                          placeholder="รายละเอียดสินค้า"
+                          className="w-full mt-1 px-2 py-1 text-[11px] text-slate-700 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                        />
                       </td>
                       <td className="px-2 py-2">
                         <input
