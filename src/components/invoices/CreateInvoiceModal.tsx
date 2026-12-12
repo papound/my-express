@@ -43,7 +43,7 @@ export interface InvoiceLineItem {
 
 export interface InvoiceFormInitialData {
   docnum: string;
-  rectyp: "0" | "1" | "3";
+  rectyp: "0" | "1" | "3" | "5";
   cuscod: string;
   cusnam: string;
   docdat: string;
@@ -63,10 +63,11 @@ interface CreateInvoiceModalProps {
   initialData?: InvoiceFormInitialData | null;
 }
 
-const RECTYP_OPTIONS: Array<{ value: "3" | "1" | "0"; label: string }> = [
+const RECTYP_OPTIONS: Array<{ value: "3" | "1" | "0" | "5"; label: string }> = [
   { value: "3", label: "ขายเชื่อ / ใบกำกับภาษี (3)" },
   { value: "1", label: "ขายสด (1)" },
   { value: "0", label: "ใบรับเงินมัดจำ (0)" },
+  { value: "5", label: "รับคืนสินค้า / ใบลดหนี้ (5)" },
 ];
 
 export function CreateInvoiceModal({ onClose, onCreated, initialData }: CreateInvoiceModalProps) {
@@ -81,7 +82,7 @@ export function CreateInvoiceModal({ onClose, onCreated, initialData }: CreateIn
   const [prodSearch, setProdSearch] = useState("");
   const [prodOptions, setProdOptions] = useState<ProductOption[]>([]);
 
-  const [rectyp, setRectyp] = useState<"0" | "1" | "3">(initialData?.rectyp || "3");
+  const [rectyp, setRectyp] = useState<"0" | "1" | "3" | "5">(initialData?.rectyp || "3");
   const [paymentMethod, setPaymentMethod] = useState<"cash" | "cheque">(initialData?.paymentMethod || "cash");
   const [docdat, setDocdat] = useState(
     () => initialData?.docdat || new Date().toISOString().slice(0, 10)
@@ -369,7 +370,7 @@ export function CreateInvoiceModal({ onClose, onCreated, initialData }: CreateIn
               <select
                 value={rectyp}
                 disabled={isEdit}
-                onChange={(e) => setRectyp(e.target.value as "0" | "1" | "3")}
+                onChange={(e) => setRectyp(e.target.value as "0" | "1" | "3" | "5")}
                 className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60"
               >
                 {RECTYP_OPTIONS.map((opt) => (

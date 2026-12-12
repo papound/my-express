@@ -14,6 +14,7 @@ import {
   Clock,
   FileText,
   Plus,
+  Receipt,
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
@@ -26,6 +27,7 @@ import {
   CreateInvoiceModal,
   type InvoiceFormInitialData,
 } from "@/components/invoices/CreateInvoiceModal";
+import { CreateReceiptModal } from "@/components/receipts/CreateReceiptModal";
 import { BillingDetailModal } from "@/components/billing/BillingDetailModal";
 import { Pagination } from "@/components/common/Pagination";
 import { isWriteAllowedCompany } from "@/lib/write-companies";
@@ -128,6 +130,7 @@ export default function InvoicesPage() {
   const [activeCompanyId, setActiveCompanyId] = useState<string>("");
   const [activeMode, setActiveMode] = useState<"realtime" | "snapshot">("realtime");
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showCreateReceiptModal, setShowCreateReceiptModal] = useState(false);
   const [editingInvoice, setEditingInvoice] = useState<InvoiceFormInitialData | null>(null);
 
   useEffect(() => {
@@ -195,13 +198,22 @@ export default function InvoicesPage() {
           </div>
           <div className="flex items-center gap-2 self-start sm:self-auto">
             {activeMode === "realtime" && isWriteAllowedCompany(activeCompanyId) && (
-              <button
-                onClick={() => setShowCreateModal(true)}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-sm transition"
-              >
-                <Plus size={14} />
-                สร้างบิล ({activeCompanyId})
-              </button>
+              <>
+                <button
+                  onClick={() => setShowCreateModal(true)}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-sm transition"
+                >
+                  <Plus size={14} />
+                  สร้างบิล ({activeCompanyId})
+                </button>
+                <button
+                  onClick={() => setShowCreateReceiptModal(true)}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-xl shadow-sm transition"
+                >
+                  <Receipt size={14} />
+                  รับชำระหนี้ (RE)
+                </button>
+              </>
             )}
             <button
               onClick={fetchData}
@@ -614,6 +626,16 @@ export default function InvoicesPage() {
               setShowCreateModal(false);
               setEditingInvoice(null);
             }}
+            onCreated={() => {
+              fetchData();
+            }}
+          />
+        )}
+
+        {/* Create Receipt Modal */}
+        {showCreateReceiptModal && (
+          <CreateReceiptModal
+            onClose={() => setShowCreateReceiptModal(false)}
             onCreated={() => {
               fetchData();
             }}
