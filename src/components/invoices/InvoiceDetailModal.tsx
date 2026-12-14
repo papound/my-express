@@ -167,13 +167,16 @@ export function InvoiceDetailModal({
       sonum: data.invoice.SONUM || "",
       advnum: data.invoice.ADVNUM || "",
       advamt: data.invoice.ADVAMT || 0,
+      discamt: data.invoice.DISCAMT || 0,
       paytrm: data.invoice.PAYTRM ?? 30,
       items: (data.items || []).map((it: any) => ({
         stkcod: it.STKCOD,
         stkdes: it.STKDES,
         tqucod: it.TQUCOD || "ตั",
-        ordqty: it.TRNQTY ?? it.ORDQTY ?? 1,
+        ordqty: it.TRNQTY ?? it.ORDQTY ?? (rawRectyp === "0" ? 0 : 1),
         unitpr: it.UNITPR ?? 0,
+        discamt: it.DISCAMT ?? 0,
+        trnval: it.TRNVAL ?? 0,
       })),
     });
   };
