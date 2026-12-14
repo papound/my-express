@@ -11,7 +11,7 @@ export async function GET(
   if (!authResult.authorized) return authResult.response;
 
   const { id } = await context.params;
-  const doc = getDocumentById(Number(id));
+  const doc = await getDocumentById(Number(id));
   if (!doc) {
     return NextResponse.json({ error: "Document not found" }, { status: 404 });
   }
@@ -36,7 +36,7 @@ export async function PUT(
       return NextResponse.json({ error: "ข้อมูลเอกสารไม่ครบถ้วน" }, { status: 400 });
     }
 
-    const updated = updateDocument(Number(id), {
+    const updated = await updateDocument(Number(id), {
       doc_num: typeof body.doc_num === "string" ? body.doc_num : undefined,
       doc_date: docDate,
       cus_code: cusCode,
@@ -65,7 +65,7 @@ export async function DELETE(
   if (!authResult.authorized) return authResult.response;
 
   const { id } = await context.params;
-  const ok = deleteDocument(Number(id));
+  const ok = await deleteDocument(Number(id));
   if (!ok) {
     return NextResponse.json({ error: "Document not found" }, { status: 404 });
   }

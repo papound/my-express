@@ -20,6 +20,7 @@ import { printPdf } from "@/lib/pdf/client";
 import { buildNonVatDocumentBodyHtml, NON_VAT_SHEET_CSS } from "@/lib/pdf/nonVatTemplate";
 import { calculateBuy3Get1Discount } from "@/lib/non-vat/promo";
 import { SearchableCombobox, type ComboboxOption } from "./SearchableCombobox";
+import { SyncBackupButton } from "./SyncBackupButton";
 import type {
   NonVatCompanySettings,
   NonVatCustomer,
@@ -327,14 +328,27 @@ export function NonVatDocumentWorkspace({ docType }: { docType: NonVatDocType })
               ระบบเอกสาร Non-VAT แยกฐานข้อมูล SQLite จาก Express (ไม่มี VAT 7%)
             </p>
           </div>
-          <button
-            type="button"
-            onClick={openCreate}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-sm font-medium shadow-sm cursor-pointer"
-          >
-            <Plus size={16} />
-            {isCashSale ? "สร้างบิลเงินสด" : "สร้างใบเสนอราคา"}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <SyncBackupButton
+              mode="non_vat_only"
+              onSuccess={(msg) => {
+                setErrorMsg(null);
+                setBannerMsg(msg);
+              }}
+              onError={(err) => {
+                setBannerMsg(null);
+                setErrorMsg(err);
+              }}
+            />
+            <button
+              type="button"
+              onClick={openCreate}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-sm font-medium shadow-sm cursor-pointer"
+            >
+              <Plus size={16} />
+              {isCashSale ? "สร้างบิลเงินสด" : "สร้างใบเสนอราคา"}
+            </button>
+          </div>
         </div>
 
         {bannerMsg && (

@@ -16,7 +16,7 @@ export async function PUT(
     if (!description) {
       return NextResponse.json({ error: "กรุณาระบุรายละเอียดสินค้า" }, { status: 400 });
     }
-    const product = upsertProduct({
+    const product = await upsertProduct({
       stk_code: decodeURIComponent(stkCode),
       description,
       unit_price: Number(body.unit_price ?? 0) || 0,
@@ -40,7 +40,7 @@ export async function DELETE(
   if (!authResult.authorized) return authResult.response;
 
   const { stkCode } = await context.params;
-  const ok = deleteProduct(decodeURIComponent(stkCode));
+  const ok = await deleteProduct(decodeURIComponent(stkCode));
   if (!ok) {
     return NextResponse.json({ error: "Product not found" }, { status: 404 });
   }
