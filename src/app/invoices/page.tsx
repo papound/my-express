@@ -405,11 +405,14 @@ export default function InvoicesPage() {
                         label: inv.RECTYP,
                         badgeClass: "bg-slate-100 text-slate-700",
                       };
+                    const isReceipt = inv.RECTYP === "9";
                     const statusCfg =
-                      STATUS_CONFIG[inv.DOCSTAT] || {
-                        label: inv.DOCSTAT,
-                        dotClass: "bg-slate-400",
-                      };
+                      isReceipt && inv.DOCSTAT !== "C"
+                        ? { label: "รับชำระแล้ว", dotClass: "bg-blue-500" }
+                        : STATUS_CONFIG[inv.DOCSTAT] || {
+                            label: inv.DOCSTAT,
+                            dotClass: "bg-slate-400",
+                          };
 
                     return (
                       <tr
@@ -501,10 +504,10 @@ export default function InvoicesPage() {
                           </div>
                         </td>
                         <td className="py-3.5 px-4 text-right font-mono text-slate-600">
-                          {fmtMoney(inv.AMOUNT)}
+                          {isReceipt ? <span className="text-slate-300">-</span> : fmtMoney(inv.AMOUNT)}
                         </td>
                         <td className="py-3.5 px-4 text-right font-mono text-slate-500">
-                          {fmtMoney(inv.VATAMT)}
+                          {isReceipt ? <span className="text-slate-300">-</span> : fmtMoney(inv.VATAMT)}
                         </td>
                         <td className="py-3.5 px-4 text-right font-mono font-bold text-slate-900 text-sm">
                           ฿{fmtMoney(inv.NETAMT)}
