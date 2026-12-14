@@ -217,7 +217,7 @@ export function listCustomers(opts?: {
 }): { items: NonVatCustomer[]; total: number; page: number; totalPages: number } {
   const db = getNonVatDb();
   const page = Math.max(1, opts?.page ?? 1);
-  const limit = Math.max(1, Math.min(2000, opts?.limit ?? 25));
+  const limit = Math.max(1, Math.min(10000, opts?.limit ?? 25));
   const clauses: string[] = [];
   const params: Array<string | number> = [];
 
@@ -311,7 +311,7 @@ export function listProducts(opts?: {
 }): { items: NonVatProduct[]; total: number; page: number; totalPages: number } {
   const db = getNonVatDb();
   const page = Math.max(1, opts?.page ?? 1);
-  const limit = Math.max(1, Math.min(500, opts?.limit ?? 25));
+  const limit = Math.max(1, Math.min(10000, opts?.limit ?? 25));
   const clauses: string[] = [];
   const params: Array<string | number> = [];
 
