@@ -32,3 +32,6 @@ next-env.d.ts
 # Backups
 data/backups/
 
+
+# Non-VAT SQLite databases
+data/*.db*

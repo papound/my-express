@@ -27,6 +27,13 @@ import {
 } from "lucide-react";
 import { useTheme } from "@/context/ThemeContext";
 
+const nonVatNavItems = [
+  { href: "/non-vat/cash-sales", label: "บิลเงินสด (Non-VAT)", icon: FileText },
+  { href: "/non-vat/quotations", label: "ใบเสนอราคา (Non-VAT)", icon: ShoppingCart },
+  { href: "/non-vat/customers", label: "ลูกค้า (Non-VAT)", icon: Users },
+  { href: "/non-vat/products", label: "สินค้า/บริการ (Non-VAT)", icon: Boxes },
+];
+
 const navItems = [
   {
     href: "/",
@@ -511,6 +518,57 @@ export function Sidebar({
               </Link>
             );
           })}
+
+          <div className="pt-3 mt-3 border-t border-slate-800/60">
+            {!isCollapsed && (
+              <div
+                className={`px-3 pb-2 text-[10px] font-bold uppercase tracking-wider ${
+                  isExpress ? "text-[#a88a6d]" : "text-slate-500"
+                }`}
+              >
+                เอกสาร Non-VAT
+              </div>
+            )}
+            {nonVatNavItems.map(({ href, label, icon: Icon }) => {
+              const isActive = pathname.startsWith(href);
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  onClick={onClose}
+                  title={isCollapsed ? label : undefined}
+                  className={`group flex items-center ${
+                    isCollapsed ? "justify-center p-2.5" : "justify-between px-3 py-2.5"
+                  } rounded-xl text-xs sm:text-sm font-medium transition-all duration-200 ${
+                    isActive
+                      ? isExpress
+                        ? "bg-gradient-to-r from-[#ab6528] to-[#92541e] text-white shadow-lg shadow-[#ab6528]/35 ring-1 ring-[#fcdab0]/30 font-semibold"
+                        : "bg-gradient-to-r from-cyan-600 to-blue-600 text-white shadow-lg shadow-cyan-600/30 ring-1 ring-white/20"
+                      : isExpress
+                      ? "text-[#cbb398] hover:text-[#fff6ea] hover:bg-[#3f2c1d]/75"
+                      : "text-slate-400 hover:text-slate-100 hover:bg-slate-800/60"
+                  }`}
+                >
+                  <div className={`flex items-center ${isCollapsed ? "justify-center" : "gap-3"}`}>
+                    <Icon
+                      size={isCollapsed ? 20 : 17}
+                      className={`shrink-0 transition-transform duration-200 group-hover:scale-110 ${
+                        isActive
+                          ? "text-white"
+                          : isExpress
+                          ? "text-[#a4886c] group-hover:text-[#f3a863]"
+                          : "text-slate-400 group-hover:text-cyan-400"
+                      }`}
+                    />
+                    {!isCollapsed && <span>{label}</span>}
+                  </div>
+                  {!isCollapsed && isActive && (
+                    <ChevronRight size={14} className={isExpress ? "text-[#fcdab0]/90" : "text-white/80"} />
+                  )}
+                </Link>
+              );
+            })}
+          </div>
         </div>
 
         {/* User & Logout Footer */}
