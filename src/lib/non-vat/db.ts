@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { DatabaseSync } from "node:sqlite";
+import { calculateBuy3Get1Discount } from "./promo";
 import type {
   NonVatCompanySettings,
   NonVatCustomer,
@@ -106,6 +107,23 @@ export function getNonVatDb(): DatabaseSync {
     CREATE INDEX IF NOT EXISTS idx_non_vat_doc_items_doc_id ON document_items(doc_id, seq_num);
   `);
 
+  const docCols = (db.prepare("PRAGMA table_info(documents)").all() as Array<{ name: string }>).map(
+    (c) => c.name
+  );
+  if (!docCols.includes("promo_buy3_get1")) {
+    db.exec("ALTER TABLE documents ADD COLUMN promo_buy3_get1 INTEGER NOT NULL DEFAULT 0;");
+  }
+  if (!docCols.includes("discount_amount")) {
+    db.exec("ALTER TABLE documents ADD COLUMN discount_amount REAL NOT NULL DEFAULT 0;");
+  }
+
+  const itemCols = (db.prepare("PRAGMA table_info(document_items)").all() as Array<{ name: string }>).map(
+    (c) => c.name
+  );
+  if (!itemCols.includes("unit")) {
+    db.exec("ALTER TABLE document_items ADD COLUMN unit TEXT NOT NULL DEFAULT '';");
+  }
+
   const existing = db.prepare("SELECT id FROM company_settings WHERE id = 1").get();
   if (!existing) {
     const ym = getThaiYearMonthPrefix();
@@ -199,7 +217,7 @@ export function listCustomers(opts?: {
 }): { items: NonVatCustomer[]; total: number; page: number; totalPages: number } {
   const db = getNonVatDb();
   const page = Math.max(1, opts?.page ?? 1);
-  const limit = Math.max(1, Math.min(200, opts?.limit ?? 25));
+  const limit = Math.max(1, Math.min(2000, opts?.limit ?? 25));
   const clauses: string[] = [];
   const params: Array<string | number> = [];
 
@@ -362,7 +380,7 @@ export function listDocuments(opts?: {
 }): { items: NonVatDocument[]; total: number; page: number; totalPages: number } {
   const db = getNonVatDb();
   const page = Math.max(1, opts?.page ?? 1);
-  const limit = Math.max(1, Math.min(200, opts?.limit ?? 25));
+  const limit = Math.max(1, Math.min(2000, opts?.limit ?? 25));
   const clauses: string[] = [];
   const params: Array<string | number> = [];
 
@@ -429,26 +447,41 @@ export function getDocumentById(id: number): NonVatDocument | null {
   return { ...doc, items };
 }
 
-function normalizeItems(items: NonVatDocumentItem[]): {
+function normalizeItems(
+  db: DatabaseSync,
+  items: NonVatDocumentItem[],
+  promoBuy3Get1: boolean
+): {
   normalized: NonVatDocumentItem[];
+  discountAmount: number;
   totalAmount: number;
 } {
-  let totalAmount = 0;
+  const lookupProductUnit = db.prepare("SELECT unit FROM products WHERE stk_code = ?");
+  let subtotal = 0;
   const normalized = items.map((item, idx) => {
+    const stkCode = (item.stk_code ?? "").trim();
+    let unit = (item.unit ?? "").trim();
+    if (!unit && stkCode) {
+      const prod = lookupProductUnit.get(stkCode) as { unit?: string } | undefined;
+      if (prod?.unit) unit = prod.unit.trim();
+    }
     const qty = Number(item.quantity) || 0;
     const price = Number(item.unit_price) || 0;
     const amount = Math.round(qty * price * 100) / 100;
-    totalAmount += amount;
+    subtotal += amount;
     return {
       seq_num: idx + 1,
-      stk_code: (item.stk_code ?? "").trim(),
+      stk_code: stkCode,
+      unit,
       description: item.description.trim(),
       quantity: qty,
       unit_price: price,
       amount,
     };
   });
-  return { normalized, totalAmount: Math.round(totalAmount * 100) / 100 };
+  const promo = calculateBuy3Get1Discount(normalized, promoBuy3Get1);
+  const totalAmount = Math.max(0, Math.round((subtotal - promo.discountAmount) * 100) / 100);
+  return { normalized, discountAmount: promo.discountAmount, totalAmount };
 }
 
 export function createDocument(input: {
@@ -457,6 +490,7 @@ export function createDocument(input: {
   doc_date: string;
   cus_code: string;
   remark?: string;
+  promo_buy3_get1?: boolean;
   status?: NonVatDocStatus;
   converted_from?: string | null;
   items: NonVatDocumentItem[];
@@ -464,15 +498,16 @@ export function createDocument(input: {
   const db = getNonVatDb();
   const now = new Date().toISOString();
   const docNum = input.doc_num?.trim() || nextDocumentNumber(input.doc_type);
-  const { normalized, totalAmount } = normalizeItems(input.items);
+  const promoEnabled = Boolean(input.promo_buy3_get1);
+  const { normalized, discountAmount, totalAmount } = normalizeItems(db, input.items, promoEnabled);
 
   db.exec("BEGIN;");
   try {
     const info = db
       .prepare(
         `INSERT INTO documents (
-          doc_num, doc_type, doc_date, cus_code, remark, total_amount, status, converted_from, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          doc_num, doc_type, doc_date, cus_code, remark, promo_buy3_get1, discount_amount, total_amount, status, converted_from, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         docNum,
@@ -480,6 +515,8 @@ export function createDocument(input: {
         input.doc_date,
         input.cus_code,
         (input.remark ?? "").trim(),
+        promoEnabled ? 1 : 0,
+        discountAmount,
         totalAmount,
         input.status ?? "issued",
         input.converted_from ?? null,
@@ -489,14 +526,15 @@ export function createDocument(input: {
 
     const docId = Number(info.lastInsertRowid);
     const insertItem = db.prepare(
-      `INSERT INTO document_items (doc_id, seq_num, stk_code, description, quantity, unit_price, amount)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO document_items (doc_id, seq_num, stk_code, unit, description, quantity, unit_price, amount)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
     );
     for (const item of normalized) {
       insertItem.run(
         docId,
         item.seq_num,
         item.stk_code ?? "",
+        item.unit ?? "",
         item.description,
         item.quantity,
         item.unit_price,
@@ -518,6 +556,7 @@ export function updateDocument(
     doc_date: string;
     cus_code: string;
     remark?: string;
+    promo_buy3_get1?: boolean;
     status?: NonVatDocStatus;
     items: NonVatDocumentItem[];
   }
@@ -527,7 +566,11 @@ export function updateDocument(
   if (!existing) return null;
 
   const now = new Date().toISOString();
-  const { normalized, totalAmount } = normalizeItems(input.items);
+  const promoEnabled =
+    input.promo_buy3_get1 !== undefined
+      ? Boolean(input.promo_buy3_get1)
+      : Boolean(existing.promo_buy3_get1);
+  const { normalized, discountAmount, totalAmount } = normalizeItems(db, input.items, promoEnabled);
 
   db.exec("BEGIN;");
   try {
@@ -537,6 +580,8 @@ export function updateDocument(
         doc_date = ?,
         cus_code = ?,
         remark = ?,
+        promo_buy3_get1 = ?,
+        discount_amount = ?,
         total_amount = ?,
         status = ?,
         updated_at = ?
@@ -546,6 +591,8 @@ export function updateDocument(
       input.doc_date,
       input.cus_code,
       (input.remark ?? "").trim(),
+      promoEnabled ? 1 : 0,
+      discountAmount,
       totalAmount,
       input.status ?? existing.status,
       now,
@@ -554,14 +601,15 @@ export function updateDocument(
 
     db.prepare("DELETE FROM document_items WHERE doc_id = ?").run(id);
     const insertItem = db.prepare(
-      `INSERT INTO document_items (doc_id, seq_num, stk_code, description, quantity, unit_price, amount)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO document_items (doc_id, seq_num, stk_code, unit, description, quantity, unit_price, amount)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
     );
     for (const item of normalized) {
       insertItem.run(
         id,
         item.seq_num,
         item.stk_code ?? "",
+        item.unit ?? "",
         item.description,
         item.quantity,
         item.unit_price,
@@ -598,6 +646,7 @@ export function convertQuotationToCashSale(quotationId: number, docDate?: string
     doc_date: today,
     cus_code: qt.cus_code,
     remark: qt.remark,
+    promo_buy3_get1: Boolean(qt.promo_buy3_get1),
     status: "issued",
     converted_from: qt.doc_num,
     items: qt.items ?? [],

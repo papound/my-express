@@ -43,6 +43,7 @@ export interface NonVatDocumentItem {
   doc_id?: number;
   seq_num: number;
   stk_code?: string;
+  unit?: string;
   description: string;
   quantity: number;
   unit_price: number;
@@ -60,6 +61,8 @@ export interface NonVatDocument {
   customer_phone?: string;
   customer_type?: NonVatCustomerType;
   remark: string;
+  promo_buy3_get1?: number | boolean;
+  discount_amount?: number;
   total_amount: number;
   status: NonVatDocStatus;
   converted_from: string | null;

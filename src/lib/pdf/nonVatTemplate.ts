@@ -142,6 +142,17 @@ export function buildNonVatDocumentBodyHtml(
       </thead>
       <tbody>
         ${itemRowsHtml}
+        ${
+          Number(doc.discount_amount) > 0
+            ? `<tr class="nv-discount-row">
+                 <td class="nv-col-seq"></td>
+                 <td class="nv-col-desc" style="color:#b91c1c;">ส่วนลดโปรโมชัน ซื้อ 3 แถม 1 (เฉพาะหน่วย ตัว)</td>
+                 <td class="nv-col-qty"></td>
+                 <td class="nv-col-price"></td>
+                 <td class="nv-col-amt" style="color:#b91c1c;">-${formatMoney(Number(doc.discount_amount))}</td>
+               </tr>`
+            : ""
+        }
         <tr class="nv-filler-row">
           <td class="nv-col-seq"></td>
           <td class="nv-col-desc nv-filler-desc">${remarkHtml}</td>

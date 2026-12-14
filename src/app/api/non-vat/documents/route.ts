@@ -42,6 +42,7 @@ export async function POST(req: NextRequest) {
       doc_date: docDate,
       cus_code: cusCode,
       remark: typeof body.remark === "string" ? body.remark : "",
+      promo_buy3_get1: Boolean(body.promo_buy3_get1),
       status: body.status === "draft" ? "draft" : "issued",
       items,
     });

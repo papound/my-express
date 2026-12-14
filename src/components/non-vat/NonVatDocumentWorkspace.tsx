@@ -18,6 +18,8 @@ import { Pagination } from "@/components/common/Pagination";
 import { bahtText } from "@/lib/baht-text";
 import { printPdf } from "@/lib/pdf/client";
 import { buildNonVatDocumentBodyHtml, NON_VAT_SHEET_CSS } from "@/lib/pdf/nonVatTemplate";
+import { calculateBuy3Get1Discount } from "@/lib/non-vat/promo";
+import { SearchableCombobox, type ComboboxOption } from "./SearchableCombobox";
 import type {
   NonVatCompanySettings,
   NonVatCustomer,
@@ -29,6 +31,7 @@ import type {
 
 interface ItemDraft {
   stk_code: string;
+  unit: string;
   description: string;
   quantity: string;
   unit_price: string;
@@ -36,6 +39,7 @@ interface ItemDraft {
 
 const EMPTY_ITEM: ItemDraft = {
   stk_code: "",
+  unit: "",
   description: "",
   quantity: "1",
   unit_price: "0",
@@ -60,6 +64,7 @@ export function NonVatDocumentWorkspace({ docType }: { docType: NonVatDocType })
   const [cusCode, setCusCode] = useState("");
   const [docDate, setDocDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [remark, setRemark] = useState("");
+  const [promoBuy3Get1, setPromoBuy3Get1] = useState(false);
   const [draftItems, setDraftItems] = useState<ItemDraft[]>([{ ...EMPTY_ITEM }]);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -92,8 +97,8 @@ export function NonVatDocumentWorkspace({ docType }: { docType: NonVatDocType })
 
   const fetchLookups = useCallback(async () => {
     const [custRes, prodRes, setRes] = await Promise.all([
-      fetch("/api/non-vat/customers?limit=200"),
-      fetch("/api/non-vat/products?limit=500"),
+      fetch("/api/non-vat/customers?limit=2000"),
+      fetch("/api/non-vat/products?limit=2000"),
       fetch("/api/non-vat/settings"),
     ]);
     if (custRes.ok) {
@@ -118,7 +123,25 @@ export function NonVatDocumentWorkspace({ docType }: { docType: NonVatDocType })
     fetchLookups();
   }, [fetchLookups]);
 
-  const liveTotal = useMemo(() => {
+  const customerOptions = useMemo<ComboboxOption[]>(() => {
+    return customers.map((c) => ({
+      value: c.cus_code,
+      label: `[${c.cus_code}] ${c.name}${c.line_name ? ` (${c.line_name})` : ""}`,
+      sublabel: [c.phone, c.line_id].filter(Boolean).join(" • ") || undefined,
+      searchText: `${c.cus_code} ${c.name} ${c.line_name} ${c.line_id} ${c.phone}`,
+    }));
+  }, [customers]);
+
+  const productOptions = useMemo<ComboboxOption[]>(() => {
+    return products.map((p) => ({
+      value: p.stk_code,
+      label: `${p.stk_code} - ${p.description}`,
+      sublabel: `${Number(p.unit_price).toLocaleString("en-US")} บาท / ${p.unit || "ชิ้น"}`,
+      searchText: `${p.stk_code} ${p.description} ${p.unit}`,
+    }));
+  }, [products]);
+
+  const liveSubtotal = useMemo(() => {
     return draftItems.reduce((sum, row) => {
       const qty = parseFloat(row.quantity) || 0;
       const price = parseFloat(row.unit_price) || 0;
@@ -126,11 +149,27 @@ export function NonVatDocumentWorkspace({ docType }: { docType: NonVatDocType })
     }, 0);
   }, [draftItems]);
 
+  const livePromo = useMemo(() => {
+    return calculateBuy3Get1Discount(
+      draftItems.map((row) => ({
+        unit: row.unit,
+        quantity: parseFloat(row.quantity) || 0,
+        unit_price: parseFloat(row.unit_price) || 0,
+      })),
+      promoBuy3Get1
+    );
+  }, [draftItems, promoBuy3Get1]);
+
+  const liveTotal = useMemo(() => {
+    return Math.max(0, Math.round((liveSubtotal - livePromo.discountAmount) * 100) / 100);
+  }, [liveSubtotal, livePromo.discountAmount]);
+
   function openCreate() {
     setEditingDoc(null);
     setCusCode(customers[0]?.cus_code ?? "");
     setDocDate(new Date().toISOString().slice(0, 10));
     setRemark("");
+    setPromoBuy3Get1(false);
     setDraftItems([{ ...EMPTY_ITEM }]);
     setErrorMsg(null);
     setModalOpen(true);
@@ -144,12 +183,14 @@ export function NonVatDocumentWorkspace({ docType }: { docType: NonVatDocType })
     setCusCode(full.cus_code);
     setDocDate(full.doc_date);
     setRemark(full.remark || "");
+    setPromoBuy3Get1(Boolean(full.promo_buy3_get1));
     setDraftItems(
       (full.items && full.items.length > 0
         ? full.items
-        : [{ seq_num: 1, stk_code: "", description: "", quantity: 1, unit_price: 0, amount: 0 }]
+        : [{ seq_num: 1, stk_code: "", unit: "", description: "", quantity: 1, unit_price: 0, amount: 0 }]
       ).map((it) => ({
         stk_code: it.stk_code || "",
+        unit: it.unit || "",
         description: it.description,
         quantity: String(it.quantity),
         unit_price: String(it.unit_price),
@@ -173,6 +214,7 @@ export function NonVatDocumentWorkspace({ docType }: { docType: NonVatDocType })
           ? {
               ...row,
               stk_code: stkCode,
+              unit: prod ? prod.unit : row.unit,
               description: prod ? prod.description : row.description,
               unit_price: prod ? String(prod.unit_price) : row.unit_price,
             }
@@ -194,6 +236,7 @@ export function NonVatDocumentWorkspace({ docType }: { docType: NonVatDocType })
           return {
             seq_num: idx + 1,
             stk_code: r.stk_code,
+            unit: r.unit.trim(),
             description: r.description.trim(),
             quantity: qty,
             unit_price: price,
@@ -211,6 +254,7 @@ export function NonVatDocumentWorkspace({ docType }: { docType: NonVatDocType })
           doc_date: docDate,
           cus_code: cusCode,
           remark,
+          promo_buy3_get1: promoBuy3Get1,
           items: preparedItems,
         }),
       });
@@ -477,19 +521,14 @@ export function NonVatDocumentWorkspace({ docType }: { docType: NonVatDocType })
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-semibold text-slate-700 mb-1">ลูกค้า *</label>
-                  <select
+                  <SearchableCombobox
                     required
                     value={cusCode}
-                    onChange={(e) => setCusCode(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
-                  >
-                    <option value="">-- เลือกลูกค้า --</option>
-                    {customers.map((c) => (
-                      <option key={c.cus_code} value={c.cus_code}>
-                        [{c.cus_code}] {c.name} {c.line_name ? `(${c.line_name})` : ""}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setCusCode}
+                    options={customerOptions}
+                    placeholder="พิมพ์รหัส, ชื่อลูกค้า, ชื่อ LINE หรือเบอร์โทร..."
+                    emptyText="ไม่พบลูกค้าที่ตรงกับคำค้นหา"
+                  />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">วันที่เอกสาร *</label>
@@ -519,20 +558,16 @@ export function NonVatDocumentWorkspace({ docType }: { docType: NonVatDocType })
                   {draftItems.map((row, idx) => (
                     <div key={idx} className="grid grid-cols-12 gap-2 items-center bg-slate-50 p-2 rounded-xl border border-slate-200">
                       <div className="col-span-12 sm:col-span-3">
-                        <select
+                        <SearchableCombobox
                           value={row.stk_code}
-                          onChange={(e) => handleSelectProduct(idx, e.target.value)}
-                          className="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
-                        >
-                          <option value="">เลือกจากสินค้า...</option>
-                          {products.map((p) => (
-                            <option key={p.stk_code} value={p.stk_code}>
-                              {p.stk_code} - {p.description}
-                            </option>
-                          ))}
-                        </select>
+                          onChange={(val) => handleSelectProduct(idx, val)}
+                          options={productOptions}
+                          placeholder="ค้นหารหัส / ชื่อสินค้า..."
+                          emptyText="ไม่พบสินค้า"
+                          inputClassName="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
+                        />
                       </div>
-                      <div className="col-span-12 sm:col-span-4">
+                      <div className="col-span-12 sm:col-span-3">
                         <input
                           type="text"
                           required
@@ -546,7 +581,21 @@ export function NonVatDocumentWorkspace({ docType }: { docType: NonVatDocType })
                           className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-sm bg-white"
                         />
                       </div>
-                      <div className="col-span-4 sm:col-span-2">
+                      <div className="col-span-3 sm:col-span-1">
+                        <input
+                          type="text"
+                          placeholder="หน่วย"
+                          title="หน่วยนับ (เช่น ตัว, ชิ้น)"
+                          value={row.unit}
+                          onChange={(e) =>
+                            setDraftItems((prev) =>
+                              prev.map((r, i) => (i === idx ? { ...r, unit: e.target.value } : r))
+                            )
+                          }
+                          className="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-xs bg-white text-center"
+                        />
+                      </div>
+                      <div className="col-span-3 sm:col-span-2">
                         <input
                           type="number"
                           step="0.01"
@@ -561,7 +610,7 @@ export function NonVatDocumentWorkspace({ docType }: { docType: NonVatDocType })
                           className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-sm bg-white text-right"
                         />
                       </div>
-                      <div className="col-span-6 sm:col-span-2">
+                      <div className="col-span-4 sm:col-span-2">
                         <input
                           type="number"
                           step="0.01"
@@ -595,17 +644,63 @@ export function NonVatDocumentWorkspace({ docType }: { docType: NonVatDocType })
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">หมายเหตุท้ายบิล</label>
-                  <textarea
-                    rows={2}
-                    value={remark}
-                    onChange={(e) => setRemark(e.target.value)}
-                    placeholder="เช่น ลดราคาค่าตัด 10 บาท ออกแล้ว"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
-                  />
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">หมายเหตุท้ายบิล</label>
+                    <textarea
+                      rows={2}
+                      value={remark}
+                      onChange={(e) => setRemark(e.target.value)}
+                      placeholder="เช่น ลดราคาค่าตัด 10 บาท ออกแล้ว"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                    />
+                  </div>
+                  <label className="flex items-start gap-2.5 p-2.5 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer hover:bg-slate-100/80">
+                    <input
+                      type="checkbox"
+                      checked={promoBuy3Get1}
+                      onChange={(e) => setPromoBuy3Get1(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 rounded border-slate-300 text-cyan-600 focus:ring-cyan-500"
+                    />
+                    <div className="text-xs leading-relaxed">
+                      <div className="font-semibold text-slate-800">
+                        ใช้โปรโมชัน ซื้อ 3 แถม 1 (เฉพาะหน่วย &quot;ตัว&quot;)
+                      </div>
+                      <div className="text-slate-500">
+                        {promoBuy3Get1 ? (
+                          livePromo.freeCount > 0 ? (
+                            <span className="text-emerald-700 font-medium">
+                              หน่วย &quot;ตัว&quot; รวม {livePromo.eligibleQty} ตัว → แถม {livePromo.freeCount} ตัว (ลดตัวละ {livePromo.minUnitPrice.toLocaleString("en-US", { minimumFractionDigits: 2 })} บาท)
+                            </span>
+                          ) : (
+                            <span>
+                              พบหน่วย &quot;ตัว&quot; {livePromo.eligibleQty} ตัว (ต้องมีอย่างน้อย 4 ตัวจึงจะได้รับส่วนลด)
+                            </span>
+                          )
+                        ) : (
+                          "เปิดเพื่อหักส่วนลดตามราคาต่ำสุดของหน่วย ตัว ในบิล"
+                        )}
+                      </div>
+                    </div>
+                  </label>
                 </div>
                 <div className="p-3 rounded-xl bg-cyan-50 border border-cyan-200 text-right space-y-1">
+                  {promoBuy3Get1 && livePromo.discountAmount > 0 && (
+                    <div className="text-xs text-slate-600 space-y-0.5 pb-1 border-b border-cyan-200/80">
+                      <div className="flex justify-between">
+                        <span>ยอดรวมสินค้า</span>
+                        <span className="font-mono">
+                          {liveSubtotal.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} บาท
+                        </span>
+                      </div>
+                      <div className="flex justify-between text-red-600 font-medium">
+                        <span>ส่วนลด ซื้อ 3 แถม 1 ({livePromo.freeCount} ตัว)</span>
+                        <span className="font-mono">
+                          -{livePromo.discountAmount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} บาท
+                        </span>
+                      </div>
+                    </div>
+                  )}
                   <div className="text-xs text-cyan-800">รวมเงินทั้งสิ้น (Non-VAT)</div>
                   <div className="text-xl font-bold text-slate-900 font-mono">
                     {liveTotal.toLocaleString("en-US", {

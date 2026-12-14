@@ -41,6 +41,7 @@ export async function PUT(
       doc_date: docDate,
       cus_code: cusCode,
       remark: typeof body.remark === "string" ? body.remark : "",
+      promo_buy3_get1: body.promo_buy3_get1 !== undefined ? Boolean(body.promo_buy3_get1) : undefined,
       status: body.status,
       items,
     });
