@@ -140,10 +140,7 @@ export function InvoiceDetailModal({
     isWriteAllowedCompany(activeCompanyId) &&
     Boolean(data?.invoice) &&
     canEditType &&
-    docstat !== "C" &&
-    docstat !== "P" &&
-    docstat !== "R" &&
-    docstat !== "F";
+    docstat !== "C";
   const canCancelReceipt =
     isWriteAllowedCompany(activeCompanyId) &&
     Boolean(data?.invoice) &&
