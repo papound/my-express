@@ -39,6 +39,8 @@ export interface InvoiceLineItem {
   tqucod: string;
   ordqty: number;
   unitpr: number;
+  discamt?: number;
+  trnval?: number;
 }
 
 export interface InvoiceFormInitialData {
@@ -52,6 +54,7 @@ export interface InvoiceFormInitialData {
   sonum?: string;
   advnum?: string;
   advamt?: number;
+  discamt?: number;
   paytrm?: number;
   paymentMethod?: "cash" | "cheque";
   items: InvoiceLineItem[];
@@ -101,10 +104,22 @@ export function CreateInvoiceModal({ onClose, onCreated, initialData }: CreateIn
   const [advamt, setAdvamt] = useState<string>(
     initialData?.advamt ? String(initialData.advamt) : ""
   );
+  const [headerDiscamt, setHeaderDiscamt] = useState<string>(
+    initialData?.discamt ? String(initialData.discamt) : ""
+  );
   const [paytrm, setPaytrm] = useState<string>(
     initialData?.paytrm !== undefined ? String(initialData.paytrm) : "30"
   );
   const [items, setItems] = useState<InvoiceLineItem[]>(initialData?.items || []);
+  const [depositDesc, setDepositDesc] = useState<string>(
+    initialData?.items?.[0]?.stkdes || ""
+  );
+  const [depositAmt, setDepositAmt] = useState<string>(() => {
+    const first = initialData?.items?.[0];
+    if (!first) return "";
+    const val = first.trnval || first.ordqty * first.unitpr || 0;
+    return val > 0 ? String(val) : "";
+  });
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -239,9 +254,18 @@ export function CreateInvoiceModal({ onClose, onCreated, initialData }: CreateIn
     setItems((prev) => prev.filter((_, i) => i !== idx));
   };
 
-  const subtotal = items.reduce((sum, it) => sum + it.ordqty * it.unitpr, 0);
-  const parsedAdvamt = Math.max(0, Number(advamt) || 0);
-  const afterAdv = Math.max(0, subtotal - parsedAdvamt);
+  const isDeposit = rectyp === "0";
+  const parsedDepositAmt = Math.max(0, Number(depositAmt) || 0);
+  const subtotal = isDeposit
+    ? parsedDepositAmt
+    : items.reduce(
+        (sum, it) => sum + Math.max(0, it.ordqty * it.unitpr - (it.discamt || 0)),
+        0
+      );
+  const parsedDiscamt = isDeposit ? 0 : Math.max(0, Number(headerDiscamt) || 0);
+  const afterDisc = Math.max(0, subtotal - parsedDiscamt);
+  const parsedAdvamt = isDeposit ? 0 : Math.max(0, Number(advamt) || 0);
+  const afterAdv = Math.max(0, afterDisc - parsedAdvamt);
   const vatamt =
     flgvat === "2"
       ? Math.round(afterAdv * 0.07 * 100) / 100
@@ -260,7 +284,16 @@ export function CreateInvoiceModal({ onClose, onCreated, initialData }: CreateIn
       setError("กรุณาเลือกลูกค้า");
       return;
     }
-    if (items.length === 0) {
+    if (isDeposit) {
+      if (!depositDesc.trim()) {
+        setError("กรุณากรอกรายละเอียดเงินมัดจำ");
+        return;
+      }
+      if (parsedDepositAmt <= 0) {
+        setError("กรุณากรอกยอดที่มัดจำมากกว่า 0");
+        return;
+      }
+    } else if (items.length === 0) {
       setError("กรุณาเพิ่มสินค้าอย่างน้อย 1 รายการ");
       return;
     }
@@ -277,17 +310,30 @@ export function CreateInvoiceModal({ onClose, onCreated, initialData }: CreateIn
         docdat,
         youref,
         flgvat,
-        items: items.map((it) => ({
-          stkcod: it.stkcod,
-          stkdes: it.stkdes,
-          tqucod: it.tqucod,
-          ordqty: it.ordqty,
-          unitpr: it.unitpr,
-        })),
+        items: isDeposit
+          ? [
+              {
+                stkcod: "",
+                stkdes: depositDesc.trim(),
+                tqucod: "",
+                ordqty: 0,
+                unitpr: 0,
+                trnval: parsedDepositAmt,
+              },
+            ]
+          : items.map((it) => ({
+              stkcod: it.stkcod,
+              stkdes: it.stkdes,
+              tqucod: it.tqucod,
+              ordqty: it.ordqty,
+              unitpr: it.unitpr,
+              ...(it.discamt && it.discamt > 0 ? { discamt: it.discamt } : {}),
+            })),
       };
       if (sonum.trim()) payload.sonum = sonum.trim();
-      if (advnum.trim()) payload.advnum = advnum.trim();
-      if (advamt.trim() && parsedAdvamt > 0) payload.advamt = parsedAdvamt;
+      if (!isDeposit && advnum.trim()) payload.advnum = advnum.trim();
+      if (!isDeposit && advamt.trim() && parsedAdvamt > 0) payload.advamt = parsedAdvamt;
+      if (!isDeposit && headerDiscamt.trim() && parsedDiscamt > 0) payload.discamt = parsedDiscamt;
       if (rectyp === "3" && paytrm.trim()) payload.paytrm = Math.max(0, Number(paytrm) || 0);
       if (rectyp === "0" || rectyp === "1") payload.paymentMethod = paymentMethod;
 
@@ -522,7 +568,7 @@ export function CreateInvoiceModal({ onClose, onCreated, initialData }: CreateIn
           </div>
 
           {/* Optional SO & Deposit */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className={isDeposit ? "grid grid-cols-1 gap-3" : "grid grid-cols-1 sm:grid-cols-3 gap-3"}>
             <div className="relative">
               <label className="block text-xs font-semibold text-slate-700 mb-1">เลขที่ใบเสนอราคา (SONUM)</label>
               <div className="relative">
@@ -627,259 +673,343 @@ export function CreateInvoiceModal({ onClose, onCreated, initialData }: CreateIn
                 </div>
               )}
             </div>
-            <div className="relative">
-              <label className="block text-xs font-semibold text-slate-700 mb-1">เลขที่ใบมัดจำ (ADVNUM)</label>
-              <div className="relative">
-                <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="text"
-                  placeholder={selectedCus ? "ค้นหา/เลือกใบมัดจำ..." : "เลือกลูกค้าก่อน (ไม่บังคับ)"}
-                  value={advnum}
-                  onFocus={() => setShowAdvDropdown(true)}
-                  onBlur={() => setTimeout(() => setShowAdvDropdown(false), 180)}
-                  onChange={(e) => {
-                    setAdvnum(e.target.value);
-                    setShowAdvDropdown(true);
-                  }}
-                  className="w-full pl-8 pr-7 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                />
-                {advnum && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAdvnum("");
-                      setAdvamt("");
-                    }}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                    title="ล้าง"
-                  >
-                    <X size={13} />
-                  </button>
-                )}
-              </div>
-              {showAdvDropdown && selectedCus && (
-                <div className="absolute z-20 left-0 right-0 mt-1 max-h-44 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-lg divide-y divide-slate-100">
-                  {advOptions
-                    .filter((d) => {
-                      const qStr = advnum.trim().toLowerCase();
-                      if (!qStr) return true;
-                      return d.DOCNUM.toLowerCase().includes(qStr);
-                    })
-                    .slice(0, 15)
-                    .map((d) => (
+            {!isDeposit && (
+              <>
+                <div className="relative">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">เลขที่ใบมัดจำ (ADVNUM)</label>
+                  <div className="relative">
+                    <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="text"
+                      placeholder={selectedCus ? "ค้นหา/เลือกใบมัดจำ..." : "เลือกลูกค้าก่อน (ไม่บังคับ)"}
+                      value={advnum}
+                      onFocus={() => setShowAdvDropdown(true)}
+                      onBlur={() => setTimeout(() => setShowAdvDropdown(false), 180)}
+                      onChange={(e) => {
+                        setAdvnum(e.target.value);
+                        setShowAdvDropdown(true);
+                      }}
+                      className="w-full pl-8 pr-7 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                    />
+                    {advnum && (
                       <button
-                        key={d.DOCNUM}
                         type="button"
-                        onMouseDown={(e) => e.preventDefault()}
                         onClick={() => {
-                          setAdvnum(d.DOCNUM);
-                          setAdvamt(String(d.REMAMT));
-                          setShowAdvDropdown(false);
+                          setAdvnum("");
+                          setAdvamt("");
                         }}
-                        className="w-full text-left px-3 py-2 text-xs hover:bg-blue-50 transition flex items-center justify-between gap-2"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                        title="ล้าง"
                       >
-                        <span className="font-mono font-bold text-slate-900">{d.DOCNUM}</span>
-                        <span className="text-[11px] text-emerald-700 font-medium shrink-0">
-                          คงเหลือ ฿{(d.REMAMT || 0).toLocaleString("th-TH", { minimumFractionDigits: 2 })}
-                        </span>
+                        <X size={13} />
                       </button>
-                    ))}
-                  {advOptions.filter((d) => {
-                    const qStr = advnum.trim().toLowerCase();
-                    if (!qStr) return true;
-                    return d.DOCNUM.toLowerCase().includes(qStr);
-                  }).length === 0 && (
-                    <div className="px-3 py-2.5 text-[11px] text-slate-400 text-center">
-                      ไม่พบใบมัดจำคงเหลือของลูกค้านี้
+                    )}
+                  </div>
+                  {showAdvDropdown && selectedCus && (
+                    <div className="absolute z-20 left-0 right-0 mt-1 max-h-44 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-lg divide-y divide-slate-100">
+                      {advOptions
+                        .filter((d) => {
+                          const qStr = advnum.trim().toLowerCase();
+                          if (!qStr) return true;
+                          return d.DOCNUM.toLowerCase().includes(qStr);
+                        })
+                        .slice(0, 15)
+                        .map((d) => (
+                          <button
+                            key={d.DOCNUM}
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => {
+                              setAdvnum(d.DOCNUM);
+                              setAdvamt(String(d.REMAMT));
+                              setShowAdvDropdown(false);
+                            }}
+                            className="w-full text-left px-3 py-2 text-xs hover:bg-blue-50 transition flex items-center justify-between gap-2"
+                          >
+                            <span className="font-mono font-bold text-slate-900">{d.DOCNUM}</span>
+                            <span className="text-[11px] text-emerald-700 font-medium shrink-0">
+                              คงเหลือ ฿{(d.REMAMT || 0).toLocaleString("th-TH", { minimumFractionDigits: 2 })}
+                            </span>
+                          </button>
+                        ))}
+                      {advOptions.filter((d) => {
+                        const qStr = advnum.trim().toLowerCase();
+                        if (!qStr) return true;
+                        return d.DOCNUM.toLowerCase().includes(qStr);
+                      }).length === 0 && (
+                        <div className="px-3 py-2.5 text-[11px] text-slate-400 text-center">
+                          ไม่พบใบมัดจำคงเหลือของลูกค้านี้
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
-              )}
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">ยอดหักมัดจำ (ADVAMT)</label>
-              <input
-                type="number"
-                min={0}
-                step="0.01"
-                placeholder="0.00"
-                value={advamt}
-                onChange={(e) => setAdvamt(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-              />
-            </div>
-          </div>
-
-          {/* Product Search */}
-          <div className="space-y-1.5 relative">
-            <label className="block text-xs font-semibold text-slate-700">
-              เพิ่มสินค้า (STMAS) <span className="text-rose-500">*</span>
-            </label>
-            <div className="relative">
-              <Plus size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                placeholder="พิมพ์รหัสหรือชื่อสินค้า เช่น 144535_12_L..."
-                value={prodSearch}
-                onChange={(e) => setProdSearch(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
-              />
-            </div>
-            {prodOptions.length > 0 && (
-              <div className="absolute z-20 left-0 right-0 mt-1 max-h-48 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-lg divide-y divide-slate-100">
-                {prodOptions.map((p) => (
-                  <button
-                    key={p.STKCOD}
-                    type="button"
-                    onClick={() => addProduct(p)}
-                    className="w-full text-left px-3 py-2 text-xs hover:bg-blue-50 transition flex items-center justify-between"
-                  >
-                    <span>
-                      <strong className="text-slate-900">{p.STKCOD}</strong> — {p.STKDES}
-                    </span>
-                    <span className="font-semibold text-slate-600">
-                      {(p.SELLPR1 || 0).toLocaleString("th-TH", { minimumFractionDigits: 2 })} ฿
-                    </span>
-                  </button>
-                ))}
-              </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">ยอดหักมัดจำ (ADVAMT)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    placeholder="0.00"
+                    value={advamt}
+                    onChange={(e) => setAdvamt(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                  />
+                </div>
+              </>
             )}
           </div>
 
-          {/* Items Table / Mobile Cards */}
-          {items.length > 0 && (
-            <div className="border border-slate-200 rounded-xl overflow-hidden">
-              {/* Mobile stacked cards */}
-              <div className="sm:hidden divide-y divide-slate-100">
-                {items.map((it, idx) => (
-                  <div key={`${it.stkcod}-${idx}`} className="p-3 space-y-2.5 text-xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-slate-900">{it.stkcod}</span>
+          {isDeposit ? (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  รายละเอียดเงินมัดจำ <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  maxLength={200}
+                  placeholder="เช่น เงินมัดจำค่าสินค้า / ค่าบริการ..."
+                  value={depositDesc}
+                  onChange={(e) => setDepositDesc(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  ยอดที่มัดจำ <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  placeholder="0.00"
+                  value={depositAmt}
+                  onChange={(e) => setDepositAmt(e.target.value)}
+                  className="w-full text-right px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                />
+              </div>
+            </div>
+          ) : (
+            <>
+              {/* Product Search */}
+              <div className="space-y-1.5 relative">
+                <label className="block text-xs font-semibold text-slate-700">
+                  เพิ่มสินค้า (STMAS) <span className="text-rose-500">*</span>
+                </label>
+                <div className="relative">
+                  <Plus size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    placeholder="พิมพ์รหัสหรือชื่อสินค้า เช่น 144535_12_L..."
+                    value={prodSearch}
+                    onChange={(e) => setProdSearch(e.target.value)}
+                    className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                  />
+                </div>
+                {prodOptions.length > 0 && (
+                  <div className="absolute z-20 left-0 right-0 mt-1 max-h-48 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-lg divide-y divide-slate-100">
+                    {prodOptions.map((p) => (
                       <button
+                        key={p.STKCOD}
                         type="button"
-                        onClick={() => removeItem(idx)}
-                        className="p-1 text-slate-400 hover:text-rose-600"
-                        aria-label="ลบรายการ"
+                        onClick={() => addProduct(p)}
+                        className="w-full text-left px-3 py-2 text-xs hover:bg-blue-50 transition flex items-center justify-between"
                       >
-                        <Trash2 size={14} />
+                        <span>
+                          <strong className="text-slate-900">{p.STKCOD}</strong> — {p.STKDES}
+                        </span>
+                        <span className="font-semibold text-slate-600">
+                          {(p.SELLPR1 || 0).toLocaleString("th-TH", { minimumFractionDigits: 2 })} ฿
+                        </span>
                       </button>
-                    </div>
-                    <input
-                      type="text"
-                      value={it.stkdes}
-                      maxLength={200}
-                      onChange={(e) => updateItem(idx, { stkdes: e.target.value })}
-                      placeholder="รายละเอียดสินค้า"
-                      className="w-full px-2.5 py-2 text-xs text-slate-700 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
-                    />
-                    <div className="grid grid-cols-3 gap-2 items-end">
-                      <div>
-                        <label className="block text-[11px] text-slate-500 mb-1">จำนวน</label>
-                        <input
-                          type="number"
-                          min={1}
-                          step="1"
-                          value={it.ordqty}
-                          onChange={(e) => updateItem(idx, { ordqty: Math.max(1, Number(e.target.value) || 1) })}
-                          className="w-full text-right px-2 py-1.5 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] text-slate-500 mb-1">ราคา/หน่วย</label>
-                        <input
-                          type="number"
-                          min={0}
-                          step="0.01"
-                          value={it.unitpr}
-                          onChange={(e) => updateItem(idx, { unitpr: Math.max(0, Number(e.target.value) || 0) })}
-                          className="w-full text-right px-2 py-1.5 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
-                        />
-                      </div>
-                      <div className="text-right">
-                        <div className="text-[11px] text-slate-500 mb-1">รวม</div>
-                        <div className="py-1.5 font-semibold text-slate-800">
-                          {(it.ordqty * it.unitpr).toLocaleString("th-TH", { minimumFractionDigits: 2 })}
-                        </div>
-                      </div>
-                    </div>
+                    ))}
                   </div>
-                ))}
+                )}
               </div>
 
-              {/* Desktop table */}
-              <div className="hidden sm:block overflow-x-auto">
-                <table className="w-full text-xs">
-                  <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
-                    <tr>
-                      <th className="text-left px-3 py-2">สินค้า</th>
-                      <th className="text-right px-2 py-2 w-20">จำนวน</th>
-                      <th className="text-right px-2 py-2 w-24">ราคา/หน่วย</th>
-                      <th className="text-right px-3 py-2 w-24">รวม</th>
-                      <th className="w-8"></th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
+              {/* Items Table / Mobile Cards */}
+              {items.length > 0 && (
+                <div className="border border-slate-200 rounded-xl overflow-hidden">
+                  {/* Mobile stacked cards */}
+                  <div className="sm:hidden divide-y divide-slate-100">
                     {items.map((it, idx) => (
-                      <tr key={`${it.stkcod}-${idx}`}>
-                        <td className="px-3 py-2">
-                          <div className="font-semibold text-slate-900">{it.stkcod}</div>
-                          <input
-                            type="text"
-                            value={it.stkdes}
-                            maxLength={200}
-                            onChange={(e) => updateItem(idx, { stkdes: e.target.value })}
-                            placeholder="รายละเอียดสินค้า"
-                            className="w-full mt-1 px-2.5 py-1.5 text-xs min-w-[220px] text-slate-700 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
-                          />
-                        </td>
-                        <td className="px-2 py-2">
-                          <input
-                            type="number"
-                            min={1}
-                            step="1"
-                            value={it.ordqty}
-                            onChange={(e) => updateItem(idx, { ordqty: Math.max(1, Number(e.target.value) || 1) })}
-                            className="w-full text-right px-2 py-1 border border-slate-200 rounded-lg"
-                          />
-                        </td>
-                        <td className="px-2 py-2">
-                          <input
-                            type="number"
-                            min={0}
-                            step="0.01"
-                            value={it.unitpr}
-                            onChange={(e) => updateItem(idx, { unitpr: Math.max(0, Number(e.target.value) || 0) })}
-                            className="w-full text-right px-2 py-1 border border-slate-200 rounded-lg"
-                          />
-                        </td>
-                        <td className="px-3 py-2 text-right font-semibold text-slate-800">
-                          {(it.ordqty * it.unitpr).toLocaleString("th-TH", { minimumFractionDigits: 2 })}
-                        </td>
-                        <td className="px-1 py-2 text-center">
+                      <div key={`${it.stkcod}-${idx}`} className="p-3 space-y-2.5 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-slate-900">{it.stkcod}</span>
                           <button
                             type="button"
                             onClick={() => removeItem(idx)}
                             className="p-1 text-slate-400 hover:text-rose-600"
+                            aria-label="ลบรายการ"
                           >
                             <Trash2 size={14} />
                           </button>
-                        </td>
-                      </tr>
+                        </div>
+                        <input
+                          type="text"
+                          value={it.stkdes}
+                          maxLength={200}
+                          onChange={(e) => updateItem(idx, { stkdes: e.target.value })}
+                          placeholder="รายละเอียดสินค้า"
+                          className="w-full px-2.5 py-2 text-xs text-slate-700 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                        />
+                        <div className="grid grid-cols-2 gap-2 items-end">
+                          <div>
+                            <label className="block text-[11px] text-slate-500 mb-1">จำนวน</label>
+                            <input
+                              type="number"
+                              min={1}
+                              step="1"
+                              value={it.ordqty}
+                              onChange={(e) => updateItem(idx, { ordqty: Math.max(1, Number(e.target.value) || 1) })}
+                              className="w-full text-right px-2 py-1.5 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] text-slate-500 mb-1">ราคา/หน่วย</label>
+                            <input
+                              type="number"
+                              min={0}
+                              step="0.01"
+                              value={it.unitpr}
+                              onChange={(e) => updateItem(idx, { unitpr: Math.max(0, Number(e.target.value) || 0) })}
+                              className="w-full text-right px-2 py-1.5 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] text-slate-500 mb-1">ส่วนลด</label>
+                            <input
+                              type="number"
+                              min={0}
+                              step="0.01"
+                              value={it.discamt ?? 0}
+                              onChange={(e) => updateItem(idx, { discamt: Math.max(0, Number(e.target.value) || 0) })}
+                              className="w-full text-right px-2 py-1.5 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                            />
+                          </div>
+                          <div className="text-right">
+                            <div className="text-[11px] text-slate-500 mb-1">รวม</div>
+                            <div className="py-1.5 font-semibold text-slate-800">
+                              {Math.max(0, it.ordqty * it.unitpr - (it.discamt || 0)).toLocaleString("th-TH", { minimumFractionDigits: 2 })}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
                     ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+                  </div>
+
+                  {/* Desktop table */}
+                  <div className="hidden sm:block overflow-x-auto">
+                    <table className="w-full text-xs">
+                      <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                        <tr>
+                          <th className="text-left px-3 py-2">สินค้า</th>
+                          <th className="text-right px-2 py-2 w-20">จำนวน</th>
+                          <th className="text-right px-2 py-2 w-24">ราคา/หน่วย</th>
+                          <th className="text-right px-2 py-2 w-24">ส่วนลด</th>
+                          <th className="text-right px-3 py-2 w-24">รวม</th>
+                          <th className="w-8"></th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {items.map((it, idx) => (
+                          <tr key={`${it.stkcod}-${idx}`}>
+                            <td className="px-3 py-2">
+                              <div className="font-semibold text-slate-900">{it.stkcod}</div>
+                              <input
+                                type="text"
+                                value={it.stkdes}
+                                maxLength={200}
+                                onChange={(e) => updateItem(idx, { stkdes: e.target.value })}
+                                placeholder="รายละเอียดสินค้า"
+                                className="w-full mt-1 px-2.5 py-1.5 text-xs min-w-[200px] text-slate-700 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                              />
+                            </td>
+                            <td className="px-2 py-2">
+                              <input
+                                type="number"
+                                min={1}
+                                step="1"
+                                value={it.ordqty}
+                                onChange={(e) => updateItem(idx, { ordqty: Math.max(1, Number(e.target.value) || 1) })}
+                                className="w-full text-right px-2 py-1 border border-slate-200 rounded-lg"
+                              />
+                            </td>
+                            <td className="px-2 py-2">
+                              <input
+                                type="number"
+                                min={0}
+                                step="0.01"
+                                value={it.unitpr}
+                                onChange={(e) => updateItem(idx, { unitpr: Math.max(0, Number(e.target.value) || 0) })}
+                                className="w-full text-right px-2 py-1 border border-slate-200 rounded-lg"
+                              />
+                            </td>
+                            <td className="px-2 py-2">
+                              <input
+                                type="number"
+                                min={0}
+                                step="0.01"
+                                value={it.discamt ?? 0}
+                                onChange={(e) => updateItem(idx, { discamt: Math.max(0, Number(e.target.value) || 0) })}
+                                className="w-full text-right px-2 py-1 border border-slate-200 rounded-lg"
+                              />
+                            </td>
+                            <td className="px-3 py-2 text-right font-semibold text-slate-800">
+                              {Math.max(0, it.ordqty * it.unitpr - (it.discamt || 0)).toLocaleString("th-TH", { minimumFractionDigits: 2 })}
+                            </td>
+                            <td className="px-1 py-2 text-center">
+                              <button
+                                type="button"
+                                onClick={() => removeItem(idx)}
+                                className="p-1 text-slate-400 hover:text-rose-600"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </>
           )}
 
-          {/* Totals */}
-          <div className="flex justify-end">
-            <div className="w-64 space-y-1 text-xs bg-slate-50 p-3 rounded-xl border border-slate-200">
+          {/* Header Discount & Totals */}
+          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+            {!isDeposit ? (
+              <div className="w-full sm:w-52">
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  ส่วนลดท้ายบิล
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  placeholder="0.00"
+                  value={headerDiscamt}
+                  onChange={(e) => setHeaderDiscamt(e.target.value)}
+                  className="w-full text-right px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                />
+              </div>
+            ) : (
+              <div />
+            )}
+            <div className="w-full sm:w-64 space-y-1 text-xs bg-slate-50 p-3 rounded-xl border border-slate-200">
               <div className="flex justify-between text-slate-600">
                 <span>รวมเป็นเงิน</span>
                 <span>{subtotal.toLocaleString("th-TH", { minimumFractionDigits: 2 })}</span>
               </div>
-              {parsedAdvamt > 0 && (
+              {!isDeposit && parsedDiscamt > 0 && (
+                <div className="flex justify-between text-amber-700">
+                  <span>ส่วนลดท้ายบิล</span>
+                  <span>-{parsedDiscamt.toLocaleString("th-TH", { minimumFractionDigits: 2 })}</span>
+                </div>
+              )}
+              {!isDeposit && parsedAdvamt > 0 && (
                 <div className="flex justify-between text-purple-700">
                   <span>หักเงินมัดจำ</span>
                   <span>-{parsedAdvamt.toLocaleString("th-TH", { minimumFractionDigits: 2 })}</span>

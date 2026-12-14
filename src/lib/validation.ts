@@ -161,13 +161,15 @@ export interface ValidatedInvoicePayload {
   sonum?: string;
   advnum?: string;
   advamt?: number;
+  discamt?: number;
   paytrm?: number;
   paymentMethod?: "cash" | "cheque";
   items: Array<Record<string, unknown>>;
 }
 
 function validateLineItems(
-  rawItems: unknown
+  rawItems: unknown,
+  rectyp?: "0" | "1" | "3" | "5"
 ): { ok: true; items: Array<Record<string, unknown>> } | { ok: false; error: string } {
   if (!Array.isArray(rawItems) || rawItems.length === 0) {
     return { ok: false, error: "items must be a non-empty array." };
@@ -176,6 +178,7 @@ function validateLineItems(
     return { ok: false, error: "items cannot exceed 200 entries." };
   }
 
+  const isDeposit = rectyp === "0";
   const validatedItems: Array<Record<string, unknown>> = [];
   for (let i = 0; i < rawItems.length; i++) {
     const rawItem = rawItems[i];
@@ -185,26 +188,17 @@ function validateLineItems(
     const item = rawItem as Record<string, unknown>;
 
     const stkcod = typeof item.stkcod === "string" ? item.stkcod.trim() : "";
-    if (!stkcod || stkcod.length > 40) {
+    if (isDeposit) {
+      if (stkcod.length > 40) {
+        return {
+          ok: false,
+          error: `items[${i}].stkcod must be at most 40 characters.`,
+        };
+      }
+    } else if (!stkcod || stkcod.length > 40) {
       return {
         ok: false,
         error: `items[${i}].stkcod is required and must be at most 40 characters.`,
-      };
-    }
-
-    const ordqty = Number(item.ordqty);
-    if (!Number.isFinite(ordqty) || ordqty <= 0) {
-      return {
-        ok: false,
-        error: `items[${i}].ordqty must be a finite number greater than 0.`,
-      };
-    }
-
-    const unitpr = Number(item.unitpr);
-    if (!Number.isFinite(unitpr) || unitpr < 0) {
-      return {
-        ok: false,
-        error: `items[${i}].unitpr must be a finite number >= 0.`,
       };
     }
 
@@ -216,6 +210,88 @@ function validateLineItems(
         ok: false,
         error: `items[${i}].stkdes must be a string of at most 200 characters.`,
       };
+    }
+    const stkdes = typeof item.stkdes === "string" ? item.stkdes.trim() : "";
+    if (isDeposit && (!stkdes || stkdes.length > 200)) {
+      return {
+        ok: false,
+        error: `items[${i}].stkdes is required for deposit and must be at most 200 characters.`,
+      };
+    }
+
+    let discamt: number | undefined;
+    if (item.discamt !== undefined && item.discamt !== null && item.discamt !== "") {
+      const parsedDiscamt = Number(item.discamt);
+      if (!Number.isFinite(parsedDiscamt) || parsedDiscamt < 0) {
+        return {
+          ok: false,
+          error: `items[${i}].discamt must be a finite number >= 0.`,
+        };
+      }
+      discamt = parsedDiscamt;
+    }
+
+    let trnval: number | undefined;
+    if (item.trnval !== undefined && item.trnval !== null && item.trnval !== "") {
+      const parsedTrnval = Number(item.trnval);
+      if (!Number.isFinite(parsedTrnval) || parsedTrnval < 0) {
+        return {
+          ok: false,
+          error: `items[${i}].trnval must be a finite number >= 0.`,
+        };
+      }
+      trnval = parsedTrnval;
+    }
+
+    let ordqty: number;
+    let unitpr: number;
+    if (isDeposit) {
+      ordqty =
+        item.ordqty !== undefined && item.ordqty !== null && item.ordqty !== ""
+          ? Number(item.ordqty)
+          : 0;
+      if (!Number.isFinite(ordqty) || ordqty < 0) {
+        return {
+          ok: false,
+          error: `items[${i}].ordqty must be a finite number >= 0.`,
+        };
+      }
+
+      unitpr =
+        item.unitpr !== undefined && item.unitpr !== null && item.unitpr !== ""
+          ? Number(item.unitpr)
+          : 0;
+      if (!Number.isFinite(unitpr) || unitpr < 0) {
+        return {
+          ok: false,
+          error: `items[${i}].unitpr must be a finite number >= 0.`,
+        };
+      }
+
+      const hasValidTrnval = trnval !== undefined && trnval > 0;
+      const hasValidQtyPrice = ordqty > 0 && unitpr >= 0;
+      if (!hasValidTrnval && !hasValidQtyPrice) {
+        return {
+          ok: false,
+          error: `items[${i}].trnval must be > 0 (or ordqty > 0 and unitpr >= 0) for deposit.`,
+        };
+      }
+    } else {
+      ordqty = Number(item.ordqty);
+      if (!Number.isFinite(ordqty) || ordqty <= 0) {
+        return {
+          ok: false,
+          error: `items[${i}].ordqty must be a finite number greater than 0.`,
+        };
+      }
+
+      unitpr = Number(item.unitpr);
+      if (!Number.isFinite(unitpr) || unitpr < 0) {
+        return {
+          ok: false,
+          error: `items[${i}].unitpr must be a finite number >= 0.`,
+        };
+      }
     }
 
     if (
@@ -243,6 +319,8 @@ function validateLineItems(
       stkcod,
       ordqty,
       unitpr,
+      ...(discamt !== undefined ? { discamt } : {}),
+      ...(trnval !== undefined ? { trnval } : {}),
     });
   }
 
@@ -317,6 +395,15 @@ export function validateInvoicePayload(
     advamt = parsedAdvamt;
   }
 
+  let discamt: number | undefined;
+  if (record.discamt !== undefined && record.discamt !== null && record.discamt !== "") {
+    const parsedDiscamt = Number(record.discamt);
+    if (!Number.isFinite(parsedDiscamt) || parsedDiscamt < 0) {
+      return { ok: false, error: "discamt must be a finite number >= 0." };
+    }
+    discamt = parsedDiscamt;
+  }
+
   let paytrm: number | undefined;
   if (record.paytrm !== undefined && record.paytrm !== null && record.paytrm !== "") {
     const parsedPaytrm = Number(record.paytrm);
@@ -326,7 +413,7 @@ export function validateInvoicePayload(
     paytrm = parsedPaytrm;
   }
 
-  const itemsResult = validateLineItems(record.items);
+  const itemsResult = validateLineItems(record.items, rectyp);
   if (!itemsResult.ok) {
     return itemsResult;
   }
@@ -351,6 +438,7 @@ export function validateInvoicePayload(
       sonum,
       advnum,
       advamt,
+      discamt,
       paytrm,
       paymentMethod,
       items: itemsResult.items,
