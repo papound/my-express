@@ -97,8 +97,8 @@ export function NonVatDocumentWorkspace({ docType }: { docType: NonVatDocType })
 
   const fetchLookups = useCallback(async () => {
     const [custRes, prodRes, setRes] = await Promise.all([
-      fetch("/api/non-vat/customers?limit=2000"),
-      fetch("/api/non-vat/products?limit=2000"),
+      fetch("/api/non-vat/customers?limit=10000"),
+      fetch("/api/non-vat/products?limit=10000"),
       fetch("/api/non-vat/settings"),
     ]);
     if (custRes.ok) {
