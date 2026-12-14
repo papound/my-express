@@ -16,6 +16,7 @@ services:
       - DBF_ROOT_PATH=/data/express
       - DBF_SNAPSHOT_ROOT_PATH=/data/express-snapshot
       - DBF_DATA_PATH=/data/express/ThongTha
+      - NON_VAT_DATA_ROOT=/data/non-vat
       - AUTH_TRUST_HOST=true
       - PORT=3000
     volumes:
@@ -23,3 +24,5 @@ services:
       - ${HOST_DBF_ROOT:-/mnt/express}:/data/express:ro,rslave
       # PVE local snapshot/backup path (read-only)
       - ${HOST_DBF_SNAPSHOT_ROOT:-/mnt/backup/my-express/current}:/data/express-snapshot:ro
+      # Persistent Non-VAT per-company SQLite storage
+      - ${HOST_NON_VAT_ROOT:-/var/lib/my-express/non-vat}:/data/non-vat:rw

@@ -13,11 +13,11 @@ export async function GET(
 
   try {
     const { id } = await context.params;
-    const doc = getDocumentById(Number(id));
+    const doc = await getDocumentById(Number(id));
     if (!doc) {
       return NextResponse.json({ error: "Document not found" }, { status: 404 });
     }
-    const settings = getCompanySettings();
+    const settings = await getCompanySettings();
     const html = buildNonVatPdfHtml(doc, settings);
     const pdfBuffer = await renderHtmlToPdf(html);
 

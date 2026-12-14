@@ -12,7 +12,7 @@ export async function GET(req: NextRequest) {
   const page = Number(sp.get("page") || "1") || 1;
   const limit = Number(sp.get("limit") || "25") || 25;
 
-  return NextResponse.json(listCustomers({ type, q, page, limit }));
+  return NextResponse.json(await listCustomers({ type, q, page, limit }));
 }
 
 export async function POST(req: NextRequest) {
@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
     if (!name) {
       return NextResponse.json({ error: "กรุณาระบุชื่อลูกค้า" }, { status: 400 });
     }
-    const customer = upsertCustomer({
+    const customer = await upsertCustomer({
       cus_code: typeof body.cus_code === "string" ? body.cus_code : undefined,
       customer_type: customerType,
       name,

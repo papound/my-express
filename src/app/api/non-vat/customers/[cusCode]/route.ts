@@ -16,7 +16,7 @@ export async function PUT(
     if (!name) {
       return NextResponse.json({ error: "กรุณาระบุชื่อลูกค้า" }, { status: 400 });
     }
-    const customer = upsertCustomer({
+    const customer = await upsertCustomer({
       cus_code: decodeURIComponent(cusCode),
       customer_type: body.customer_type === "line_oa" ? "line_oa" : "walk_in",
       name,
@@ -46,7 +46,7 @@ export async function DELETE(
 
   try {
     const { cusCode } = await context.params;
-    const ok = deleteCustomer(decodeURIComponent(cusCode));
+    const ok = await deleteCustomer(decodeURIComponent(cusCode));
     if (!ok) {
       return NextResponse.json({ error: "Customer not found" }, { status: 404 });
     }

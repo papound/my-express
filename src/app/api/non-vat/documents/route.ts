@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
   const page = Number(sp.get("page") || "1") || 1;
   const limit = Number(sp.get("limit") || "25") || 25;
 
-  return NextResponse.json(listDocuments({ doc_type: docType, q, page, limit }));
+  return NextResponse.json(await listDocuments({ doc_type: docType, q, page, limit }));
 }
 
 export async function POST(req: NextRequest) {
@@ -36,7 +36,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "กรุณาเพิ่มรายการสินค้าอย่างน้อย 1 รายการ" }, { status: 400 });
     }
 
-    const doc = createDocument({
+    const doc = await createDocument({
       doc_num: typeof body.doc_num === "string" ? body.doc_num : undefined,
       doc_type: docType,
       doc_date: docDate,

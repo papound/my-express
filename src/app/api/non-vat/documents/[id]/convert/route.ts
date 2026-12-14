@@ -13,7 +13,7 @@ export async function POST(
     const { id } = await context.params;
     const body = await req.json().catch(() => ({}));
     const docDate = typeof body?.doc_date === "string" ? body.doc_date : undefined;
-    const cashSale = convertQuotationToCashSale(Number(id), docDate);
+    const cashSale = await convertQuotationToCashSale(Number(id), docDate);
     return NextResponse.json({ document: cashSale }, { status: 201 });
   } catch (err) {
     return NextResponse.json(

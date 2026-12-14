@@ -118,7 +118,7 @@ export async function importHeadOfficeProductsFromDbf(
       const qucod = cleanStr(rec.QUCOD);
       const unit = unitMap.get(qucod) || qucod || "ชิ้น";
 
-      upsertProduct({
+      await upsertProduct({
         stk_code: stkcod,
         description,
         unit_price: unitPrice,

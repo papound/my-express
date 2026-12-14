@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { printPdf, downloadPdf } from "@/lib/pdf/client";
 import { InvoiceDetailModal } from "@/components/invoices/InvoiceDetailModal";
+import { SyncBackupButton } from "@/components/non-vat/SyncBackupButton";
 import { BillingDetailModal } from "@/components/billing/BillingDetailModal";
 
 interface SalesPeriodData {
@@ -184,6 +185,7 @@ function fmtPct(part: number, total: number) {
 export function DashboardView() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [backupNotice, setBackupNotice] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [popupDocnum, setPopupDocnum] = useState<string | null>(null);
   const [popupBilnum, setPopupBilnum] = useState<string | null>(null);
   const [salesPeriod, setSalesPeriod] = useState<"all" | "month" | "week" | "today">("all");
@@ -317,6 +319,13 @@ export function DashboardView() {
             <CreditCard size={16} />
             ตรวจสอบรอบวางบิล
           </Link>
+          <SyncBackupButton
+            mode="full"
+            label="Backup All (ทั้งระบบ)"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white/15 backdrop-blur-md border border-white/25 text-white font-semibold text-xs hover:bg-white/25 transition cursor-pointer disabled:opacity-50"
+            onSuccess={(msg) => setBackupNotice({ type: "ok", text: msg })}
+            onError={(err) => setBackupNotice({ type: "err", text: err })}
+          />
           <button
             type="button"
             onClick={fetchDashboard}
@@ -331,6 +340,25 @@ export function DashboardView() {
         <div className="absolute -right-10 -bottom-10 w-64 h-64 rounded-full bg-white/5 pointer-events-none blur-2xl"></div>
         <div className="absolute right-40 -top-10 w-48 h-48 rounded-full bg-indigo-500/10 pointer-events-none blur-xl"></div>
       </div>
+
+      {backupNotice && (
+        <div
+          className={`p-3 rounded-xl text-sm border flex items-center justify-between gap-2 ${
+            backupNotice.type === "ok"
+              ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+              : "bg-red-50 border-red-200 text-red-700"
+          }`}
+        >
+          <span>{backupNotice.text}</span>
+          <button
+            type="button"
+            onClick={() => setBackupNotice(null)}
+            className="text-xs font-semibold opacity-70 hover:opacity-100 cursor-pointer"
+          >
+            ปิด
+          </button>
+        </div>
+      )}
 
       {/* KPI Section with Period Selector */}
       <div className="space-y-3.5">

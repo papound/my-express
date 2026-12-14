@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { DatabaseSync } from "node:sqlite";
+import { getActiveCompanyId } from "@/lib/dbf/company-context";
 import { calculateBuy3Get1Discount } from "./promo";
 import type {
   NonVatCompanySettings,
@@ -13,12 +14,26 @@ import type {
   NonVatProduct,
 } from "./types";
 
-let dbInstance: DatabaseSync | null = null;
+const dbInstances = new Map<string, DatabaseSync>();
 
-export function getNonVatDbPath(): string {
+export function getNonVatDataRoot(): string {
+  const configured = process.env.NON_VAT_DATA_ROOT?.trim();
+  if (configured) return path.resolve(configured);
+  return path.resolve(process.cwd(), "data", "non-vat");
+}
+
+export function getNonVatDbPath(companyId = "ThongTha"): string {
   const configured = process.env.NON_VAT_DB_PATH?.trim();
   if (configured) return path.resolve(configured);
-  return path.resolve(process.cwd(), "data", "non-vat-sandbox.db");
+  const safeCompany = companyId.replace(/[^a-zA-Z0-9._-]/g, "_") || "ThongTha";
+  return path.join(getNonVatDataRoot(), safeCompany, "non-vat", "non-vat.db");
+}
+
+export async function resolveActiveNonVatDbPath(): Promise<string> {
+  const configured = process.env.NON_VAT_DB_PATH?.trim();
+  if (configured) return path.resolve(configured);
+  const companyId = await getActiveCompanyId();
+  return getNonVatDbPath(companyId);
 }
 
 function getThaiYearMonthPrefix(): string {
@@ -28,15 +43,16 @@ function getThaiYearMonthPrefix(): string {
   return `${String(beYear).padStart(2, "0")}${mm}`;
 }
 
-export function getNonVatDb(): DatabaseSync {
-  if (dbInstance) return dbInstance;
+export function getNonVatDb(dbPath = getNonVatDbPath()): DatabaseSync {
+  const cached = dbInstances.get(dbPath);
+  if (cached) return cached;
 
-  const dbPath = getNonVatDbPath();
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
 
   const db = new DatabaseSync(dbPath);
   db.exec("PRAGMA foreign_keys = ON;");
   db.exec("PRAGMA journal_mode = WAL;");
+  db.exec("PRAGMA busy_timeout = 5000;");
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS company_settings (
@@ -135,20 +151,29 @@ export function getNonVatDb(): DatabaseSync {
     ).run("นายประชา นาควังศาตร์", ym, `QT${ym}`, new Date().toISOString());
   }
 
-  dbInstance = db;
+  dbInstances.set(dbPath, db);
   return db;
 }
 
-export function getCompanySettings(): NonVatCompanySettings {
-  const db = getNonVatDb();
+export async function getActiveNonVatDb(): Promise<DatabaseSync> {
+  const dbPath = await resolveActiveNonVatDbPath();
+  return getNonVatDb(dbPath);
+}
+
+function getCompanySettingsWithDb(db: DatabaseSync): NonVatCompanySettings {
   return db.prepare("SELECT * FROM company_settings WHERE id = 1").get() as unknown as NonVatCompanySettings;
 }
 
-export function updateCompanySettings(
+export async function getCompanySettings(): Promise<NonVatCompanySettings> {
+  const db = await getActiveNonVatDb();
+  return getCompanySettingsWithDb(db);
+}
+
+export async function updateCompanySettings(
   patch: Partial<Omit<NonVatCompanySettings, "id" | "updated_at">>
-): NonVatCompanySettings {
-  const db = getNonVatDb();
-  const current = getCompanySettings();
+): Promise<NonVatCompanySettings> {
+  const db = await getActiveNonVatDb();
+  const current = getCompanySettingsWithDb(db);
   const now = new Date().toISOString();
   db.prepare(
     `UPDATE company_settings SET
@@ -171,12 +196,11 @@ export function updateCompanySettings(
     patch.quotation_seq ?? current.quotation_seq,
     now
   );
-  return getCompanySettings();
+  return getCompanySettingsWithDb(db);
 }
 
-export function nextDocumentNumber(docType: NonVatDocType): string {
-  const db = getNonVatDb();
-  const settings = getCompanySettings();
+function nextDocumentNumberWithDb(db: DatabaseSync, docType: NonVatDocType): string {
+  const settings = getCompanySettingsWithDb(db);
   const seqCol = docType === "cash_sale" ? "cash_sale_seq" : "quotation_seq";
   const prefix = docType === "cash_sale" ? settings.cash_sale_prefix : settings.quotation_prefix;
   let nextSeq = (docType === "cash_sale" ? settings.cash_sale_seq : settings.quotation_seq) + 1;
@@ -194,8 +218,12 @@ export function nextDocumentNumber(docType: NonVatDocType): string {
   return candidate;
 }
 
-export function nextCustomerCode(customerType: NonVatCustomerType): string {
-  const db = getNonVatDb();
+export async function nextDocumentNumber(docType: NonVatDocType): Promise<string> {
+  const db = await getActiveNonVatDb();
+  return nextDocumentNumberWithDb(db, docType);
+}
+
+function nextCustomerCodeWithDb(db: DatabaseSync, customerType: NonVatCustomerType): string {
   const prefix = customerType === "line_oa" ? "LN-" : "WI-";
   const rows = db
     .prepare("SELECT cus_code FROM customers WHERE cus_code LIKE ?")
@@ -209,13 +237,18 @@ export function nextCustomerCode(customerType: NonVatCustomerType): string {
   return `${prefix}${String(maxNum + 1).padStart(4, "0")}`;
 }
 
-export function listCustomers(opts?: {
+export async function nextCustomerCode(customerType: NonVatCustomerType): Promise<string> {
+  const db = await getActiveNonVatDb();
+  return nextCustomerCodeWithDb(db, customerType);
+}
+
+export async function listCustomers(opts?: {
   type?: string;
   q?: string;
   page?: number;
   limit?: number;
-}): { items: NonVatCustomer[]; total: number; page: number; totalPages: number } {
-  const db = getNonVatDb();
+}): Promise<{ items: NonVatCustomer[]; total: number; page: number; totalPages: number }> {
+  const db = await getActiveNonVatDb();
   const page = Math.max(1, opts?.page ?? 1);
   const limit = Math.max(1, Math.min(10000, opts?.limit ?? 25));
   const clauses: string[] = [];
@@ -248,7 +281,7 @@ export function listCustomers(opts?: {
   return { items, total, page, totalPages };
 }
 
-export function upsertCustomer(input: {
+export async function upsertCustomer(input: {
   cus_code?: string;
   customer_type: NonVatCustomerType;
   name: string;
@@ -259,10 +292,10 @@ export function upsertCustomer(input: {
   ship_name?: string;
   ship_address?: string;
   ship_phone?: string;
-}): NonVatCustomer {
-  const db = getNonVatDb();
+}): Promise<NonVatCustomer> {
+  const db = await getActiveNonVatDb();
   const now = new Date().toISOString();
-  const cusCode = input.cus_code?.trim() || nextCustomerCode(input.customer_type);
+  const cusCode = input.cus_code?.trim() || nextCustomerCodeWithDb(db, input.customer_type);
 
   db.prepare(
     `INSERT INTO customers (
@@ -298,18 +331,18 @@ export function upsertCustomer(input: {
   return db.prepare("SELECT * FROM customers WHERE cus_code = ?").get(cusCode) as unknown as NonVatCustomer;
 }
 
-export function deleteCustomer(cusCode: string): boolean {
-  const db = getNonVatDb();
+export async function deleteCustomer(cusCode: string): Promise<boolean> {
+  const db = await getActiveNonVatDb();
   const res = db.prepare("DELETE FROM customers WHERE cus_code = ?").run(cusCode);
   return res.changes > 0;
 }
 
-export function listProducts(opts?: {
+export async function listProducts(opts?: {
   q?: string;
   page?: number;
   limit?: number;
-}): { items: NonVatProduct[]; total: number; page: number; totalPages: number } {
-  const db = getNonVatDb();
+}): Promise<{ items: NonVatProduct[]; total: number; page: number; totalPages: number }> {
+  const db = await getActiveNonVatDb();
   const page = Math.max(1, opts?.page ?? 1);
   const limit = Math.max(1, Math.min(10000, opts?.limit ?? 25));
   const clauses: string[] = [];
@@ -336,14 +369,14 @@ export function listProducts(opts?: {
   return { items, total, page, totalPages };
 }
 
-export function upsertProduct(input: {
+export async function upsertProduct(input: {
   stk_code: string;
   description: string;
   unit_price: number;
   unit?: string;
   source?: "express_import" | "manual";
-}): NonVatProduct {
-  const db = getNonVatDb();
+}): Promise<NonVatProduct> {
+  const db = await getActiveNonVatDb();
   const now = new Date().toISOString();
   const code = input.stk_code.trim();
   db.prepare(
@@ -366,19 +399,19 @@ export function upsertProduct(input: {
   return db.prepare("SELECT * FROM products WHERE stk_code = ?").get(code) as unknown as NonVatProduct;
 }
 
-export function deleteProduct(stkCode: string): boolean {
-  const db = getNonVatDb();
+export async function deleteProduct(stkCode: string): Promise<boolean> {
+  const db = await getActiveNonVatDb();
   const res = db.prepare("DELETE FROM products WHERE stk_code = ?").run(stkCode);
   return res.changes > 0;
 }
 
-export function listDocuments(opts?: {
+export async function listDocuments(opts?: {
   doc_type?: NonVatDocType;
   q?: string;
   page?: number;
   limit?: number;
-}): { items: NonVatDocument[]; total: number; page: number; totalPages: number } {
-  const db = getNonVatDb();
+}): Promise<{ items: NonVatDocument[]; total: number; page: number; totalPages: number }> {
+  const db = await getActiveNonVatDb();
   const page = Math.max(1, opts?.page ?? 1);
   const limit = Math.max(1, Math.min(2000, opts?.limit ?? 25));
   const clauses: string[] = [];
@@ -424,8 +457,7 @@ export function listDocuments(opts?: {
   return { items, total, page, totalPages };
 }
 
-export function getDocumentById(id: number): NonVatDocument | null {
-  const db = getNonVatDb();
+function getDocumentByIdWithDb(db: DatabaseSync, id: number): NonVatDocument | null {
   const doc = db
     .prepare(
       `SELECT d.*,
@@ -445,6 +477,11 @@ export function getDocumentById(id: number): NonVatDocument | null {
     .all(id) as unknown as NonVatDocumentItem[];
 
   return { ...doc, items };
+}
+
+export async function getDocumentById(id: number): Promise<NonVatDocument | null> {
+  const db = await getActiveNonVatDb();
+  return getDocumentByIdWithDb(db, id);
 }
 
 function normalizeItems(
@@ -484,7 +521,7 @@ function normalizeItems(
   return { normalized, discountAmount: promo.discountAmount, totalAmount };
 }
 
-export function createDocument(input: {
+function createDocumentWithDb(db: DatabaseSync, input: {
   doc_num?: string;
   doc_type: NonVatDocType;
   doc_date: string;
@@ -495,9 +532,8 @@ export function createDocument(input: {
   converted_from?: string | null;
   items: NonVatDocumentItem[];
 }): NonVatDocument {
-  const db = getNonVatDb();
   const now = new Date().toISOString();
-  const docNum = input.doc_num?.trim() || nextDocumentNumber(input.doc_type);
+  const docNum = input.doc_num?.trim() || nextDocumentNumberWithDb(db, input.doc_type);
   const promoEnabled = Boolean(input.promo_buy3_get1);
   const { normalized, discountAmount, totalAmount } = normalizeItems(db, input.items, promoEnabled);
 
@@ -542,14 +578,19 @@ export function createDocument(input: {
       );
     }
     db.exec("COMMIT;");
-    return getDocumentById(docId)!;
+    return getDocumentByIdWithDb(db, docId)!;
   } catch (err) {
     db.exec("ROLLBACK;");
     throw err;
   }
 }
 
-export function updateDocument(
+export async function createDocument(input: Parameters<typeof createDocumentWithDb>[1]): Promise<NonVatDocument> {
+  const db = await getActiveNonVatDb();
+  return createDocumentWithDb(db, input);
+}
+
+export async function updateDocument(
   id: number,
   input: {
     doc_num?: string;
@@ -560,9 +601,9 @@ export function updateDocument(
     status?: NonVatDocStatus;
     items: NonVatDocumentItem[];
   }
-): NonVatDocument | null {
-  const db = getNonVatDb();
-  const existing = getDocumentById(id);
+): Promise<NonVatDocument | null> {
+  const db = await getActiveNonVatDb();
+  const existing = getDocumentByIdWithDb(db, id);
   if (!existing) return null;
 
   const now = new Date().toISOString();
@@ -617,22 +658,22 @@ export function updateDocument(
       );
     }
     db.exec("COMMIT;");
-    return getDocumentById(id);
+    return getDocumentByIdWithDb(db, id);
   } catch (err) {
     db.exec("ROLLBACK;");
     throw err;
   }
 }
 
-export function deleteDocument(id: number): boolean {
-  const db = getNonVatDb();
+export async function deleteDocument(id: number): Promise<boolean> {
+  const db = await getActiveNonVatDb();
   const res = db.prepare("DELETE FROM documents WHERE id = ?").run(id);
   return res.changes > 0;
 }
 
-export function convertQuotationToCashSale(quotationId: number, docDate?: string): NonVatDocument {
-  const db = getNonVatDb();
-  const qt = getDocumentById(quotationId);
+export async function convertQuotationToCashSale(quotationId: number, docDate?: string): Promise<NonVatDocument> {
+  const db = await getActiveNonVatDb();
+  const qt = getDocumentByIdWithDb(db, quotationId);
   if (!qt) {
     throw new Error("Quotation not found");
   }
@@ -641,7 +682,7 @@ export function convertQuotationToCashSale(quotationId: number, docDate?: string
   }
 
   const today = docDate || new Date().toISOString().slice(0, 10);
-  const cashSale = createDocument({
+  const cashSale = createDocumentWithDb(db, {
     doc_type: "cash_sale",
     doc_date: today,
     cus_code: qt.cus_code,

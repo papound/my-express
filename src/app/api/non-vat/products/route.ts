@@ -11,7 +11,7 @@ export async function GET(req: NextRequest) {
   const page = Number(sp.get("page") || "1") || 1;
   const limit = Number(sp.get("limit") || "25") || 25;
 
-  return NextResponse.json(listProducts({ q, page, limit }));
+  return NextResponse.json(await listProducts({ q, page, limit }));
 }
 
 export async function POST(req: NextRequest) {
@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
     if (!stkCode || !description) {
       return NextResponse.json({ error: "กรุณาระบุรหัสและรายละเอียดสินค้า" }, { status: 400 });
     }
-    const product = upsertProduct({
+    const product = await upsertProduct({
       stk_code: stkCode,
       description,
       unit_price: Number(body.unit_price ?? 0) || 0,
