@@ -21,7 +21,10 @@ export async function PUT(
       description,
       unit_price: Number(body.unit_price ?? 0) || 0,
       unit: String(body.unit ?? "ชิ้น"),
-      source: body.source === "express_import" ? "express_import" : "manual",
+      source:
+        body.source === "express_import" || body.source === "manual"
+          ? body.source
+          : undefined,
     });
     return NextResponse.json({ product });
   } catch (err) {
