@@ -45,16 +45,20 @@ export function buildNonVatDocumentBodyHtml(
   const totalText = bahtText(doc.total_amount);
 
   const itemRowsHtml = items
-    .map(
-      (item, idx) => `
+    .map((item, idx) => {
+      const stkCode = (item.stk_code || "").trim();
+      const stkCodeHtml = stkCode
+        ? `<span style="font-family: monospace; font-weight: 600;">${escapeHtml(stkCode)}/ </span>`
+        : "";
+      return `
       <tr class="nv-item-row">
         <td class="nv-col-seq">${item.seq_num || idx + 1}</td>
-        <td class="nv-col-desc">${escapeHtml(item.description)}</td>
+        <td class="nv-col-desc">${stkCodeHtml}${escapeHtml(item.description)}</td>
         <td class="nv-col-qty">${formatQty(item.quantity)}</td>
         <td class="nv-col-price">${formatMoney(item.unit_price)}</td>
         <td class="nv-col-amt">${formatMoney(item.amount)}</td>
-      </tr>`
-    )
+      </tr>`;
+    })
     .join("");
 
   const remarkHtml = doc.remark?.trim()
@@ -134,7 +138,7 @@ export function buildNonVatDocumentBodyHtml(
       <thead>
         <tr>
           <th class="nv-col-seq">ลำดับที่<br/><span>Item</span></th>
-          <th class="nv-col-desc">รายการ<br/><span>Descriptions</span></th>
+          <th class="nv-col-desc">รหัสสินค้า / รายการ<br/><span>Code / Descriptions</span></th>
           <th class="nv-col-qty">จำนวน<br/><span>Quantity</span></th>
           <th class="nv-col-price">หน่วยละ<br/><span>Unit price</span></th>
           <th class="nv-col-amt">จำนวนเงิน<br/><span>Amount</span></th>
@@ -146,7 +150,7 @@ export function buildNonVatDocumentBodyHtml(
           Number(doc.discount_amount) > 0
             ? `<tr class="nv-discount-row">
                  <td class="nv-col-seq"></td>
-                 <td class="nv-col-desc" style="color:#b91c1c;">ส่วนลดโปรโมชัน ซื้อ 3 แถม 1 (เฉพาะหน่วย ตัว)</td>
+                 <td class="nv-col-desc" style="color:#b91c1c;">ส่วนลดโปรโมชัน ซื้อ 3 แถม 1</td>
                  <td class="nv-col-qty"></td>
                  <td class="nv-col-price"></td>
                  <td class="nv-col-amt" style="color:#b91c1c;">-${formatMoney(Number(doc.discount_amount))}</td>
