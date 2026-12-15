@@ -386,7 +386,7 @@ export async function upsertProduct(input: {
        description = excluded.description,
        unit_price = excluded.unit_price,
        unit = excluded.unit,
-       source = excluded.source,
+       ${input.source !== undefined ? "source = excluded.source," : ""}
        updated_at = excluded.updated_at`
   ).run(
     code,
