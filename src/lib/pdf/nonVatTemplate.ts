@@ -259,6 +259,9 @@ export const NON_VAT_SHEET_CSS = `
     color: #111827;
     font-weight: 400;
   }
+  .nv-doc-val {
+    white-space: nowrap;
+  }
   .nv-table {
     width: 100%;
     border-collapse: collapse;
@@ -279,10 +282,10 @@ export const NON_VAT_SHEET_CSS = `
     font-size: 12px;
   }
   .nv-col-seq { width: 9%; text-align: center; }
-  .nv-col-desc { width: 51%; text-align: left; }
+  .nv-col-desc { width: 51%; text-align: left; overflow-wrap: break-word; }
   .nv-col-qty { width: 11%; text-align: center; }
-  .nv-col-price { width: 13%; text-align: right; }
-  .nv-col-amt { width: 16%; text-align: right; }
+  .nv-col-price { width: 13%; text-align: right; white-space: nowrap; }
+  .nv-col-amt { width: 16%; text-align: right; white-space: nowrap; }
 
   .nv-table tbody td {
     border-left: 1px solid #2b97b8;
@@ -327,6 +330,7 @@ export const NON_VAT_SHEET_CSS = `
   .nv-total-val {
     text-align: right;
     font-weight: 600;
+    white-space: nowrap;
     border-bottom: 3px double #dc2626 !important;
   }
   .nv-signatures {
