@@ -32,6 +32,7 @@ export interface QuotationFormInitialData {
   sodat: string;
   youref: string;
   items: LineItem[];
+  remarks?: string[];
 }
 
 interface CreateQuotationModalProps {
@@ -57,6 +58,9 @@ export function CreateQuotationModal({ onClose, onCreated, initialData }: Create
   );
   const [youref, setYouref] = useState(initialData?.youref || "");
   const [items, setItems] = useState<LineItem[]>(initialData?.items || []);
+  const [remarksText, setRemarksText] = useState(
+    () => (initialData?.remarks || []).join("\n")
+  );
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -127,6 +131,12 @@ export function CreateQuotationModal({ onClose, onCreated, initialData }: Create
   const vatamt = Math.round(subtotal * 0.07 * 100) / 100;
   const netamt = Math.round((subtotal + vatamt) * 100) / 100;
 
+  const remarkLinesOverLimit = remarksText
+    .split(/\r?\n/)
+    .map((line, idx) => ({ lineNumber: idx + 1, length: line.trim().length }))
+    .filter((entry) => entry.length > 50)
+    .map((entry) => entry.lineNumber);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -136,6 +146,12 @@ export function CreateQuotationModal({ onClose, onCreated, initialData }: Create
     }
     if (items.length === 0) {
       setError("กรุณาเพิ่มสินค้าอย่างน้อย 1 รายการ");
+      return;
+    }
+    if (remarkLinesOverLimit.length > 0) {
+      setError(
+        `หมายเหตุบรรทัดที่ ${remarkLinesOverLimit.join(", ")} เกิน 50 ตัวอักษร กรุณาแก้ไขก่อนบันทึก`
+      );
       return;
     }
 
@@ -160,6 +176,10 @@ export function CreateQuotationModal({ onClose, onCreated, initialData }: Create
             ordqty: it.ordqty,
             unitpr: it.unitpr,
           })),
+          remarks: remarksText
+            .split(/\r?\n/)
+            .map((s) => s.trim())
+            .filter(Boolean),
         }),
       });
       const json = await res.json();
@@ -468,6 +488,32 @@ export function CreateQuotationModal({ onClose, onCreated, initialData }: Create
               </div>
             </div>
           )}
+
+          {/* Remarks */}
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-slate-700">
+              หมายเหตุ (ARTRNRM){" "}
+              <span className="font-normal text-slate-400">
+                (สูงสุด 50 ตัวอักษร/บรรทัด)
+              </span>
+            </label>
+            <textarea
+              rows={3}
+              value={remarksText}
+              onChange={(e) => setRemarksText(e.target.value)}
+              placeholder="พิมพ์หมายเหตุ (1 บรรทัดต่อ 1 แถว)"
+              className={`w-full px-3 py-2 text-xs bg-slate-50 border rounded-xl focus:outline-none focus:ring-2 resize-y ${
+                remarkLinesOverLimit.length > 0
+                  ? "border-amber-400 focus:ring-amber-500/20 focus:border-amber-500"
+                  : "border-slate-200 focus:ring-blue-500/20 focus:border-blue-500"
+              }`}
+            />
+            {remarkLinesOverLimit.length > 0 && (
+              <p className="text-[11px] text-amber-600">
+                บรรทัดที่ {remarkLinesOverLimit.join(", ")} เกิน 50 ตัวอักษร
+              </p>
+            )}
+          </div>
 
           {/* Totals */}
           <div className="flex justify-end">
