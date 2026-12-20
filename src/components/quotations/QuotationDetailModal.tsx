@@ -156,6 +156,7 @@ export function QuotationDetailModal({
         ordqty: it.ORDQTY,
         unitpr: it.UNITPR,
       })),
+      remarks: (data.remarks || []).map((r) => r.REMARK),
     });
   };
 

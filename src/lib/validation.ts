@@ -27,6 +27,7 @@ export interface ValidatedQuotationPayload {
   youref: string;
   flgvat: string;
   items: Array<Record<string, unknown>>;
+  remarks?: string[];
 }
 
 export function validateQuotationPayload(
@@ -140,6 +141,34 @@ export function validateQuotationPayload(
     });
   }
 
+  let remarks: string[] | undefined;
+  if (record.remarks !== undefined) {
+    if (!Array.isArray(record.remarks)) {
+      return { ok: false, error: "remarks must be an array of strings." };
+    }
+    if (record.remarks.length > 20) {
+      return { ok: false, error: "remarks cannot exceed 20 entries." };
+    }
+    const validatedRemarks: string[] = [];
+    for (let i = 0; i < record.remarks.length; i++) {
+      const raw = record.remarks[i];
+      if (typeof raw !== "string") {
+        return { ok: false, error: `remarks[${i}] must be a string.` };
+      }
+      const trimmed = raw.trim();
+      if (trimmed.length > 50) {
+        return {
+          ok: false,
+          error: `remarks[${i}] must be at most 50 characters.`,
+        };
+      }
+      if (trimmed) {
+        validatedRemarks.push(trimmed);
+      }
+    }
+    remarks = validatedRemarks;
+  }
+
   return {
     ok: true,
     data: {
@@ -148,6 +177,7 @@ export function validateQuotationPayload(
       youref,
       flgvat,
       items: validatedItems,
+      ...(remarks !== undefined ? { remarks } : {}),
     },
   };
 }
