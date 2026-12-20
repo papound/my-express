@@ -749,8 +749,8 @@ export function NonVatDocumentWorkspace({ docType }: { docType: NonVatDocType })
       )}
 
       {previewDoc && settings && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-          <div className="bg-slate-100 rounded-2xl max-w-4xl w-full max-h-[92vh] overflow-y-auto p-4 space-y-3 shadow-2xl">
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-2 sm:p-4">
+          <div className="bg-slate-100 rounded-2xl max-w-4xl w-full max-h-[92vh] overflow-y-auto p-2 sm:p-4 space-y-3 shadow-2xl">
             <div className="flex items-center justify-between bg-white px-4 py-2.5 rounded-xl border border-slate-200">
               <span className="font-semibold text-slate-800 text-sm">
                 ตัวอย่างเอกสาร {previewDoc.doc_num}
@@ -772,12 +772,18 @@ export function NonVatDocumentWorkspace({ docType }: { docType: NonVatDocType })
                 </button>
               </div>
             </div>
+            <p className="sm:hidden text-xs text-slate-500 text-center">
+              เลื่อนซ้าย-ขวาเพื่อดูเอกสารเต็มแผ่น
+            </p>
             <style dangerouslySetInnerHTML={{ __html: NON_VAT_SHEET_CSS }} />
-            <div
-              dangerouslySetInnerHTML={{
-                __html: buildNonVatDocumentBodyHtml(previewDoc, settings),
-              }}
-            />
+            <div className="overflow-x-auto">
+              <div
+                className="min-w-[760px] mx-auto"
+                dangerouslySetInnerHTML={{
+                  __html: buildNonVatDocumentBodyHtml(previewDoc, settings),
+                }}
+              />
+            </div>
           </div>
         </div>
       )}
