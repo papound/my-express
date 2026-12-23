@@ -171,6 +171,7 @@ export function getDocStatusName(status: string): {
 } {
   const statuses: Record<string, { label: string; color: string }> = {
     "0": { label: "ปกติ", color: "green" },
+    N: { label: "ปกติ", color: "green" },
     C: { label: "ยกเลิก", color: "red" },
     P: { label: "ชำระแล้ว", color: "blue" },
     F: { label: "เสร็จสิ้น", color: "blue" },

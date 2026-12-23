@@ -63,7 +63,7 @@ export interface ArTrn {
   RCVAMT: number;   // รับชำระแล้ว
   REMAMT: number;   // คงเหลือ
   VATRAT: number;   // อัตราภาษี
-  DOCSTAT: string;  // '0'=ปกติ, 'C'=ยกเลิก, 'P'=ชำระแล้ว
+  DOCSTAT: string;  // 'N'=ปกติ, 'C'=ยกเลิก (Express Desktop does not use P for cash sales)
   VATDAT: Date | null;
   VATPRD: Date | null;
   USERID: string;
