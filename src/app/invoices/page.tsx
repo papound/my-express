@@ -406,13 +406,16 @@ export default function InvoicesPage() {
                         badgeClass: "bg-slate-100 text-slate-700",
                       };
                     const isReceipt = inv.RECTYP === "9";
+                    const isCashSale = inv.RECTYP === "1";
                     const statusCfg =
                       isReceipt && inv.DOCSTAT !== "C"
                         ? { label: "รับชำระแล้ว", dotClass: "bg-blue-500" }
-                        : STATUS_CONFIG[inv.DOCSTAT] || {
-                            label: inv.DOCSTAT,
-                            dotClass: "bg-slate-400",
-                          };
+                        : isCashSale && inv.DOCSTAT !== "C"
+                          ? { label: "ปกติ", dotClass: "bg-emerald-500" }
+                          : STATUS_CONFIG[inv.DOCSTAT] || {
+                              label: inv.DOCSTAT,
+                              dotClass: "bg-slate-400",
+                            };
 
                     return (
                       <tr
