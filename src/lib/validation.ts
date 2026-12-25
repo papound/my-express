@@ -194,6 +194,7 @@ export interface ValidatedInvoicePayload {
   discamt?: number;
   paytrm?: number;
   paymentMethod?: "cash" | "cheque";
+  tax?: number;
   items: Array<Record<string, unknown>>;
 }
 
@@ -457,6 +458,15 @@ export function validateInvoicePayload(
     paymentMethod = rawPm;
   }
 
+  let tax: number | undefined;
+  if (record.tax !== undefined && record.tax !== null && record.tax !== "") {
+    const parsedTax = Number(record.tax);
+    if (!Number.isFinite(parsedTax) || parsedTax < 0) {
+      return { ok: false, error: "tax must be a finite number >= 0." };
+    }
+    tax = Math.round(parsedTax * 100) / 100;
+  }
+
   return {
     ok: true,
     data: {
@@ -471,6 +481,7 @@ export function validateInvoicePayload(
       discamt,
       paytrm,
       paymentMethod,
+      ...(tax !== undefined ? { tax } : {}),
       items: itemsResult.items,
     },
   };

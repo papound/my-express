@@ -57,6 +57,7 @@ export interface InvoiceFormInitialData {
   discamt?: number;
   paytrm?: number;
   paymentMethod?: "cash" | "cheque";
+  tax?: number;
   items: InvoiceLineItem[];
 }
 
@@ -106,6 +107,15 @@ export function CreateInvoiceModal({ onClose, onCreated, initialData }: CreateIn
   );
   const [headerDiscamt, setHeaderDiscamt] = useState<string>(
     initialData?.discamt ? String(initialData.discamt) : ""
+  );
+  const [whtEnabled, setWhtEnabled] = useState<boolean>(
+    Boolean(initialData?.tax && initialData.tax > 0)
+  );
+  const [whtManual, setWhtManual] = useState<boolean>(
+    Boolean(initialData?.tax && initialData.tax > 0)
+  );
+  const [whtAmount, setWhtAmount] = useState<string>(
+    initialData?.tax && initialData.tax > 0 ? String(initialData.tax) : ""
   );
   const [paytrm, setPaytrm] = useState<string>(
     initialData?.paytrm !== undefined ? String(initialData.paytrm) : "30"
@@ -276,6 +286,19 @@ export function CreateInvoiceModal({ onClose, onCreated, initialData }: CreateIn
     flgvat === "2"
       ? Math.round((afterAdv + vatamt) * 100) / 100
       : Math.round(afterAdv * 100) / 100;
+  const isCashSale = rectyp === "1";
+  const preVatBase =
+    flgvat === "1"
+      ? Math.max(0, Math.round((afterAdv - vatamt) * 100) / 100)
+      : afterAdv;
+  const defaultWht3 = Math.round(preVatBase * 0.03 * 100) / 100;
+  const parsedTax =
+    isCashSale && whtEnabled
+      ? whtManual
+        ? Math.max(0, Math.round((Number(whtAmount) || 0) * 100) / 100)
+        : defaultWht3
+      : 0;
+  const netReceived = Math.max(0, Math.round((netamt - parsedTax) * 100) / 100);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -295,6 +318,10 @@ export function CreateInvoiceModal({ onClose, onCreated, initialData }: CreateIn
       }
     } else if (items.length === 0) {
       setError("กรุณาเพิ่มสินค้าอย่างน้อย 1 รายการ");
+      return;
+    }
+    if (isCashSale && parsedTax > netamt) {
+      setError("ยอดหักภาษี ณ ที่จ่ายต้องไม่เกินจำนวนเงินรวมทั้งสิ้น");
       return;
     }
 
@@ -336,6 +363,7 @@ export function CreateInvoiceModal({ onClose, onCreated, initialData }: CreateIn
       if (!isDeposit && headerDiscamt.trim() && parsedDiscamt > 0) payload.discamt = parsedDiscamt;
       if (rectyp === "3" && paytrm.trim()) payload.paytrm = Math.max(0, Number(paytrm) || 0);
       if (rectyp === "0" || rectyp === "1") payload.paymentMethod = paymentMethod;
+      if (isCashSale) payload.tax = parsedTax;
 
       const res = await fetch(url, {
         method: isEdit ? "PATCH" : "POST",
@@ -981,19 +1009,61 @@ export function CreateInvoiceModal({ onClose, onCreated, initialData }: CreateIn
           {/* Header Discount & Totals */}
           <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
             {!isDeposit ? (
-              <div className="w-full sm:w-52">
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  ส่วนลดท้ายบิล
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  placeholder="0.00"
-                  value={headerDiscamt}
-                  onChange={(e) => setHeaderDiscamt(e.target.value)}
-                  className="w-full text-right px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                />
+              <div className="w-full sm:w-52 space-y-2">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    ส่วนลดท้ายบิล
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    placeholder="0.00"
+                    value={headerDiscamt}
+                    onChange={(e) => setHeaderDiscamt(e.target.value)}
+                    className="w-full text-right px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                  />
+                </div>
+                {isCashSale && (
+                  <div className="space-y-1.5 pt-1">
+                    <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={whtEnabled}
+                        onChange={(e) => setWhtEnabled(e.target.checked)}
+                        className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                      />
+                      <span>หักภาษี ณ ที่จ่าย 3% (ก่อน VAT)</span>
+                    </label>
+                    {whtEnabled && (
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          value={whtManual ? whtAmount : String(defaultWht3)}
+                          onChange={(e) => {
+                            setWhtManual(true);
+                            setWhtAmount(e.target.value);
+                          }}
+                          className="w-full text-right px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                        />
+                        {whtManual && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setWhtManual(false);
+                              setWhtAmount("");
+                            }}
+                            className="shrink-0 px-2 py-1.5 text-[11px] font-medium text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg transition cursor-pointer"
+                          >
+                            รีเซ็ต 3%
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             ) : (
               <div />
@@ -1023,6 +1093,18 @@ export function CreateInvoiceModal({ onClose, onCreated, initialData }: CreateIn
                 <span>จำนวนเงินรวมทั้งสิ้น</span>
                 <span>{netamt.toLocaleString("th-TH", { minimumFractionDigits: 2 })}</span>
               </div>
+              {isCashSale && whtEnabled && parsedTax > 0 && (
+                <>
+                  <div className="flex justify-between text-rose-700">
+                    <span>หัก ณ ที่จ่าย (3%)</span>
+                    <span>-{parsedTax.toLocaleString("th-TH", { minimumFractionDigits: 2 })}</span>
+                  </div>
+                  <div className="flex justify-between font-bold text-emerald-700 pt-1 border-t border-slate-200">
+                    <span>ยอดรับสุทธิ</span>
+                    <span>{netReceived.toLocaleString("th-TH", { minimumFractionDigits: 2 })}</span>
+                  </div>
+                </>
+              )}
             </div>
           </div>
 
