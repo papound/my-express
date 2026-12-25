@@ -166,6 +166,8 @@ export function InvoiceDetailModal({
       advamt: data.invoice.ADVAMT || 0,
       discamt: data.invoice.DISCAMT || 0,
       paytrm: data.invoice.PAYTRM ?? 30,
+      paymentMethod: (data.invoice.CHQRCV || 0) > 0 ? "cheque" : "cash",
+      tax: data.invoice.TAX || 0,
       items: (data.items || []).map((it: any) => ({
         stkcod: it.STKCOD,
         stkdes: it.STKDES,
